@@ -33,6 +33,8 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 | M8 | Polish & app-level features | Preferences, export/import, ⌘K palette, first-run onboarding | ☐ |
 | M9 | Packaging & release | Install the DMG on a clean account and run a VM | ☐ |
 | M10 | Networking: multiple cards & managed vmnet | Two NICs incl. Bridged, set up from Preferences with one password prompt | ☐ |
+| M11 | Linux host (x86_64, KVM) | Install the .deb on Ubuntu, run an x86 VM natively with KVM and an ARM VM emulated | ☐ |
+| M12 | Linux networking: Shared & Bridged | Shared + Bridged (Ethernet) cards on Linux, set up with one password prompt | ☐ |
 
 ### Legend
 
@@ -899,6 +901,156 @@ another device on the LAN can ping. Restart the Mac: the networks are still ther
 ### M10 REVIEW (user)
 Test: the 🧪 Testable result above.
 - [ ] **M10 REVIEW — approved by user**
+
+---
+
+## M11 — Linux host (x86_64, KVM)
+
+Goal: Jellybean builds, passes `scripts/check.sh` and runs on an x86_64 Linux desktop
+(reference: Ubuntu 26.04 LTS, GNOME, Wayland and X11). x86_64 guests run natively with KVM and
+aarch64 guests are emulated (TCG). QEMU, firmware and swtpm come from the distribution packages.
+Requested by the user (2026-12-26). It replaces the blocked stretch subtask M9.3.1. Under the
+gate it starts only after the M10 review. Shared/Bridged networking on Linux is M12, so this
+milestone has NAT only.
+Decisions for the user (asked in M11.6.1 and at the review): which package formats ship
+(recommended: `.deb` first, AppImage second, no Flatpak); which distro families get
+install hints (recommended: Debian/Ubuntu, Fedora, Arch); whether a GitHub Actions Linux job is added.
+🧪 **Testable result:** on a clean Ubuntu 26.04 x86_64 account, install the `.deb` and the QEMU
+packages the README lists, then open Jellybean. The setup checklist flags a missing `kvm` group
+membership and shows the fix. After you log in again, Host info shows KVM ✓ and the UEFI firmware
+found. Create an Ubuntu x86_64 VM from the preset and install it in the console with mouse, keyboard
+and clipboard; the detail page says **Native (kvm)**. An ARM Debian VM boots and says **Emulated**.
+SSH into the x86 VM through a NAT port forward, mount a shared folder, and take and restore a snapshot.
+
+### M11.1 Toolchain & build
+- [ ] **M11.1.1** Linux prerequisites
+  The apt packages for building (`libwebkit2gtk-4.1-dev`, `build-essential`, `libssl-dev`,
+  `libayatana-appindicator3-dev`, `librsvg2-dev`, `pkg-config`) and for running (`qemu-system-x86`,
+  `qemu-system-arm`, `qemu-utils`, `ovmf`, `qemu-efi-aarch64`, `swtpm`) go in the README
+  "Building on Linux" section. `scripts/check.sh` checks `pkg-config webkit2gtk-4.1` first and
+  names any missing package.
+- [ ] **M11.1.2** Workspace compiles warning-free on Linux
+  `cargo clippy --workspace --all-targets -D warnings` passes on Linux: macOS-only code
+  (`vmnet_service`, `network.rs` brew/osascript, vmnet FFI) is gated or returns "unsupported".
+  No unused-import or dead-code warnings under `cfg(not(target_os = "macos"))`.
+- [ ] **M11.1.3** Tests pass on Linux
+  cargo test, vitest and Playwright WebKit (`npx playwright install-deps webkit`) pass.
+  macOS-only tests are `cfg`-gated, not deleted; Linux gets its own versions where the behaviour differs.
+- [ ] **M11.1.4** `npm run tauri dev` on Linux
+  The main window opens on Wayland and on X11. Document any WebKitGTK workaround needed
+  (e.g. `WEBKIT_DISABLE_DMABUF_RENDERER=1` for a blank window) in Troubleshooting.
+
+### M11.2 Host detection
+- [ ] **M11.2.1** QEMU binaries
+  Search PATH, then `/usr/bin` and `/usr/local/bin`. The Homebrew fallbacks apply on macOS only.
+  Also find `qemu-bridge-helper` (`/usr/lib/qemu/`, `/usr/libexec/`) for M12. Tests.
+- [ ] **M11.2.2** Firmware from QEMU's firmware descriptors
+  Read `/usr/share/qemu/firmware/*.json` (QEMU firmware interop spec: `mapping.executable`,
+  `nvram-template`, `targets`, `features` such as `secure-boot` / `enrolled-keys`) before the
+  file-name lookup. Fall back to the known distro paths: Debian/Ubuntu `OVMF_CODE_4M.fd` / `AAVMF_CODE.fd`,
+  Fedora `/usr/share/edk2/…`, Arch `…/x64/OVMF_CODE.4m.fd`. Tests on recorded descriptors.
+- [ ] **M11.2.3** KVM access
+  KVM counts as available only if `/dev/kvm` opens read-write, not merely when it exists.
+  Report "no KVM" (no `vmx`/`svm` CPU flag, or the module isn't loaded) separately from
+  "no permission". The no-permission fix is `sudo usermod -aG kvm $USER`, then log out and back in.
+  The native/emulated reason sentence says which case applies. Tests use a fake device path.
+- [ ] **M11.2.4** Host info on Linux
+  OS name and version from `/etc/os-release` (diagnostics, Host info page), CPU model,
+  virtualisation flags. Replaces the bare `std::env::consts::OS` fallback in `vms.rs`.
+- [ ] **M11.2.5** Setup checklist & onboarding
+  Linux-specific missing items (QEMU, firmware, swtpm, kvm group) with commands for the
+  distro family (from `ID` / `ID_LIKE`: apt, dnf, pacman). No Homebrew text on Linux. Vitest.
+
+### M11.3 Engine on KVM
+- [ ] **M11.3.1** Argument builder audit
+  Every hvf-specific choice (highmem trimming, GIC, page-size workaround, `-cpu host`) depends on
+  the accelerator, not on the OS. Golden command lines for x86_64 on KVM (q35, `-cpu host`,
+  `-accel kvm`) and aarch64 on TCG on an x86 host.
+- [ ] **M11.3.2** Real QEMU on Linux
+  `qemu_accepts_args`, `supervisor_real` and the QMP `real_qemu` tests pass against distro QEMU
+  with KVM. Check that the distro build has VNC WebSocket and virtfs (9p). Add a Linux row to
+  `docs/performance.md`.
+- [ ] **M11.3.3** Runtime pieces
+  Process stats (CPU/RAM sparklines), run lock, swtpm found at `/usr/bin/swtpm` (Windows 11
+  preset with TPM boots), unix socket paths under the 108-byte limit with XDG paths. Fix whatever fails.
+
+### M11.4 Desktop integration
+- [ ] **M11.4.1** Window chrome
+  On Linux the console and main windows keep their architecture-tinted header, but without
+  the macOS overlay title bar and traffic-light gap. Pick one approach (system decorations plus a
+  tinted strip, or undecorated with our own window controls) and screenshot it on GNOME.
+- [ ] **M11.4.2** Menus & shortcuts
+  The Tauri menu bar on Linux is either a per-window menu or hidden in favour of the in-app menus;
+  pick one and note it. Shortcut labels show Ctrl rather than ⌘ (palette Ctrl+K). In the console,
+  Super is passed to the guest, and Ctrl+Alt releases the pointer under Wayland pointer lock in WebKitGTK.
+- [ ] **M11.4.3** Files & folders
+  "Show in file manager" selects the bundle through `org.freedesktop.FileManager1.ShowItems`
+  (`gdbus` argv) and falls back to `xdg-open` on the parent folder. ISO/disk pickers go through
+  the portal dialog. Text says "Files", not "Finder", on Linux.
+- [ ] **M11.4.4** Paths
+  Library, preferences and logs follow XDG (`~/.local/share/Jellybean/…`); the manual
+  and architecture doc list the Linux paths. Test in `paths.rs`.
+
+### M11.5 Networking (NAT only)
+- [ ] **M11.5.1** NAT & port forwards
+  User-mode NAT and runtime port forwards work on Linux. Shared/Bridged cards and Preferences →
+  Network say "Not available on Linux yet" rather than showing vmnet/Homebrew controls. `vmnet_*`
+  commands return a typed "unsupported" error. Vitest + e2e.
+
+### M11.6 Packaging
+- [ ] **M11.6.1** Decision doc
+  `docs/decisions/linux-packaging.md`: `.deb` (Depends/Recommends on the QEMU packages), AppImage
+  (bundles WebKitGTK, larger and fragile), `.rpm`, Flatpak (rejected: QEMU/KVM inside the sandbox).
+  User decides.
+- [ ] **M11.6.2** Build the chosen packages
+  `npm run tauri build -- --bundles deb` (plus the others chosen), `.desktop` file, icons,
+  category. Install on a clean user account, start a VM.
+- [ ] **M11.6.3** CI (only if the user agrees)
+  A GitHub Actions job runs `scripts/check.sh` on ubuntu-latest. Ask before adding it: it runs on push.
+
+### M11.7 Docs
+- [ ] **M11.7.1** README, manual, architecture, compat, CHANGELOG
+  README: Linux install and build. Manual: kvm group, NAT-only networking (`> 🚧 Planned for M12`
+  on Shared/Bridged), Ctrl shortcuts. Architecture: a platform section. `docs/compat.md`: a Linux
+  host column. Mark M9.3.1 as replaced by M11.
+
+### M11 REVIEW (user)
+Test: the 🧪 Testable result above.
+- [ ] **M11 REVIEW — approved by user**
+
+---
+
+## M12 — Linux networking: Shared & Bridged
+
+Goal: Linux gets what M10 gave macOS: Shared and Bridged cards, set up from Preferences →
+Network with one password prompt (polkit / `pkexec`) and no Terminal commands.
+Note: a Wi‑Fi interface cannot join a classic Linux bridge; the design doc must answer this
+(macvtap, or Bridged over Ethernet only).
+🧪 **Testable result:** in Preferences → Network, enable Shared and Bridged (Ethernet) and enter
+your password once. A Linux VM with NAT + Bridged cards shows two interfaces in `ip addr`, and the
+bridged one gets a LAN address another device can ping. After a host reboot the networks are still there.
+
+### M12.1 Design
+- [ ] **M12.1.1** Design doc
+  `docs/decisions/linux-networking.md` compares: `-netdev bridge` + `qemu-bridge-helper` with
+  `/etc/qemu/bridge.conf`; a Jellybean-made bridge with dnsmasq and nftables NAT for Shared;
+  reusing libvirt's `virbr0` when it's there; macvtap for Bridged; passt instead of slirp for NAT.
+  It also covers the privileged step (pkexec + systemd units), uninstall and security.
+  User decides.
+
+### M12.2 Implementation (subtasks follow from the decision)
+- [ ] **M12.2.1** Host interfaces: `ip -j link` / `ip -j addr`, Wi‑Fi vs Ethernet, up/down; recorded-output tests.
+- [ ] **M12.2.2** Service plan (pure): systemd units, dnsmasq/nftables config, bridge.conf lines; argv only; tests.
+- [ ] **M12.2.3** Status, apply (one pkexec prompt), uninstall; typed errors for a cancelled prompt.
+- [ ] **M12.2.4** QEMU arguments for Shared/Bridged cards on Linux; golden tests and a real-QEMU test.
+- [ ] **M12.2.5** Preferences → Network and "No dead ends" (M10.3.6–7) on Linux.
+
+### M12.3 Docs
+- [ ] **M12.3.1** README networking section, manual, architecture, CHANGELOG; remove the M12 🚧 markers.
+
+### M12 REVIEW (user)
+Test: the 🧪 Testable result above.
+- [ ] **M12 REVIEW — approved by user**
 
 ---
 
