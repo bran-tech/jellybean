@@ -912,9 +912,8 @@ aarch64 guests are emulated (TCG). QEMU, firmware and swtpm come from the distri
 Requested by the user (2026-12-26). It replaces the blocked stretch subtask M9.3.1. Started at the
 user's request (2026-12-26) before the M10 review, which stays open. Shared/Bridged networking on Linux is M12, so this
 milestone has NAT only.
-Decisions for the user (asked in M11.6.1 and at the review): which package formats ship
-(recommended: `.deb` first, AppImage second, no Flatpak); which distro families get
-install hints (recommended: Debian/Ubuntu, Fedora, Arch); whether a GitHub Actions Linux job is added.
+Decisions: packages are `.deb` + Flatpak, CI is CircleCI (user, 2026-12-26). Still for the
+review: which distro families get install hints (done: Debian/Ubuntu, Fedora, Arch).
 🧪 **Testable result:** on a clean Ubuntu 26.04 x86_64 account, install the `.deb` and the QEMU
 packages the README lists, then open Jellybean. The setup checklist flags a missing `kvm` group
 membership and shows the fix. After you log in again, Host info shows KVM ✓ and the UEFI firmware
@@ -1019,13 +1018,20 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
   `docs/decisions/linux-packaging.md`: `.deb` (Depends/Recommends on the QEMU packages), AppImage
   (bundles WebKitGTK, larger and fragile), `.rpm`, Flatpak (rejected: QEMU/KVM inside the sandbox).
   User decides.
-  NOTE: written 2026-12-26 with a measured `.deb` (7.1 MB); recommendation: `.deb` now,
-  AppImage second, `.rpm` when testable, no Flatpak. Waiting for the user's choice.
-- [ ] **M11.6.2** Build the chosen packages
-  `npm run tauri build -- --bundles deb` (plus the others chosen), `.desktop` file, icons,
-  category. Install on a clean user account, start a VM.
-- [ ] **M11.6.3** CI (only if the user agrees)
-  A GitHub Actions job runs `scripts/check.sh` on ubuntu-latest. Ask before adding it: it runs on push.
+  NOTE: written 2026-12-26 with a measured `.deb` (7.1 MB). User decision (2026-12-26):
+  **`.deb` + Flatpak**, and a **CircleCI** workflow to test and build (instead of GitHub
+  Actions). M11.6.2 split into `.deb` / Flatpak / CircleCI subtasks (same intent).
+- [ ] **M11.6.2** `.deb`
+  `Depends` on the QEMU, firmware and swtpm packages (`Recommends` for swtpm), a description
+  without macOS words; build, inspect, install on this machine, start a VM.
+- [ ] **M11.6.3** Flatpak
+  Manifest on `org.gnome.Platform` bundling QEMU (x86_64 + aarch64 targets, qemu-img,
+  firmware via `install_blobs`), libslirp, libtpms and swtpm; finish-args as in the decision doc.
+  The app knows when it runs in a Flatpak (no install commands for bundled tools). Build it with
+  `flatpak-builder`, install it per user, start a VM.
+- [ ] **M11.6.4** CircleCI
+  `.circleci/config.yml`: a Linux job running `scripts/check.sh`, then jobs building the `.deb`
+  and the Flatpak as artifacts. Validate the config locally; never push (the user does).
 
 ### M11.7 Docs
 - [ ] **M11.7.1** README, manual, architecture, compat, CHANGELOG
@@ -1344,3 +1350,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.4.4 · XDG paths: library ~/.local/share/Jellybean/VMs (unchanged code: directories' data dir), preferences now from the config dir → ~/.config/Jellybean/preferences.toml on Linux (same folder as before on macOS, where config dir = data dir); test; manual + architecture list the Linux paths
 2026-12-26 · M11.5.1 · NAT only off macOS: card editor offers NAT (a vmnet mode from a Mac stays, "— macOS only", with a "switch to NAT" note and no setup buttons), hints say "this computer", the start flow skips the vmnet setup dialog, the start error names the problem, vmnet_apply/uninstall/install_binary refuse with InvalidConfig; Preferences → Network text; NAT + runtime port forwards already covered by supervisor_real on Linux; vitest (isMac mocked per suite)
 2026-12-26 · M11.6.1 · docs/decisions/linux-packaging.md: .deb (built as is: 7.1 MB, Depends webkit/gtk only; QEMU deps + description to fix), AppImage (bundled WebKitGTK, ~70–100 MB, libfuse2), .rpm (untested), Flatpak rejected; CI question; asked the user
+2026-12-26 · M11.6 DECISION · user: .deb + Flatpak, CircleCI workflow to test & build; decision doc updated (Flatpak bundles QEMU like GNOME Boxes; host-spawn refused), M11.6.2 split into .deb / Flatpak / CircleCI

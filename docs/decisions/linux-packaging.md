@@ -1,6 +1,7 @@
 # Decision: how Jellybean ships on Linux
 
-Status: **open: the user decides (M11.6.1)**. M11.6.2 builds what is chosen.
+Status: **decided 2026-12-26: `.deb` + Flatpak (QEMU bundled), CircleCI to test and build**.
+M11.6.2 (`.deb`), M11.6.3 (Flatpak) and M11.6.4 (CircleCI) carry it out.
 
 Jellybean on Linux uses the distribution's QEMU, UEFI firmware and swtpm (M11.2). The app
 itself is one binary plus WebKitGTK, which every desktop distribution packages. The question is
@@ -46,19 +47,35 @@ Not yet right in that `.deb`: it doesn't pull in QEMU, and its description says 
   edk2-aarch64`, `Recommends: swtpm`. Tauri builds it (needs `rpm` installed on the build host).
 - Untested here: no Fedora machine. It would ship as "best effort" until someone checks it.
 
-### D. Flatpak (rejected)
+### D. Flatpak (chosen by the user)
 
-- QEMU would have to run inside the sandbox (bundled, about 150 MB) or through
-  `flatpak-spawn --host`. The first needs `/dev/kvm` and tap devices passed into the sandbox,
-  and the second breaks the sandbox model. Either way the networking work in M12 gets much
-  harder. Not worth it for now.
+QEMU can either run inside the sandbox or on the host through `flatpak-spawn --host`. Running it
+on the host needs `--talk-name=org.freedesktop.Flatpak`, which is a full sandbox escape and is
+refused by Flathub. So the Flatpak **bundles** QEMU, as GNOME Boxes does:
 
-## Recommendation
+- **Runtime:** `org.gnome.Platform` (it has WebKitGTK 4.1, gnutls, nettle, glib, pixman,
+  json-glib).
+- **Modules built in the manifest:**
+  - QEMU with only the `x86_64-softmmu` and `aarch64-softmmu` targets, plus `qemu-img`. Its own
+    `install_blobs` brings the edk2 firmware and the `firmware/*.json` descriptors to
+    `/app/share/qemu`, which M11.2.2 already reads.
+  - libslirp for NAT.
+  - libtpms and swtpm.
+- **Permissions:** `--device=all` (for `/dev/kvm`), `--share=network`, Wayland with an X11
+  fallback, and `--filesystem=home`. Home access is there because ISOs, disk images and
+  shared folders are paths that QEMU itself opens; a portal path would not survive into 9p.
+- **Where things live:** VMs go to `~/.var/app/<app id>/data/Jellybean/VMs`, unless the library
+  is moved in Preferences. The `kvm` group rule is the same as for the `.deb`.
+- **Cost:** the QEMU build makes the Flatpak large (roughly 100–150 MB installed) and slow to
+  build (tens of minutes). M12's host networking (bridges, tap devices) is harder from inside
+  the sandbox; M12's design doc has to cover it.
+
+## Recommendation (before the decision)
 
 **A now, B second, C when someone can test it.** The `.deb` covers the reference platform,
 installs QEMU for the user, and is cheap to keep working. An AppImage reaches everyone else, but
 costs size and a WebKitGTK risk. Ship it only if there's demand, and mark it experimental.
 
-Separate question: **CI.** A GitHub Actions job that runs `scripts/check.sh` on `ubuntu-latest`
-would catch Linux breakage from macOS-side changes. It runs on every push, so it needs the
-user's OK (M11.6.3).
+Separate question: **CI.** The user chose **CircleCI**: a workflow that runs `scripts/check.sh`
+on Linux and builds the `.deb` and the Flatpak as artifacts. The agent only commits
+`.circleci/config.yml`; it runs once the user pushes.
