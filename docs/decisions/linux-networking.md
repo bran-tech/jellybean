@@ -95,6 +95,10 @@ characters (names over 12 are refused on Linux), and `jbbr-` + the last 10 chara
 Every unit starts with a `# jellybean-shared name=… gateway=… mask=… dhcp_end=…` or
 `# jellybean-bridged port=… stack=…` line, so status and removal need no other state file.
 
+Apply writes each file through a temp file and replaces it only when its text changed. A unit is
+restarted only when one of its files changed (else just started), because restarting a shared
+network makes its bridge again and cuts off the VMs on it.
+
 Status needs no root: units come from `/etc/systemd/system/jellybean-net-*.service` (the network's
 settings are read back from its dnsmasq config), `systemctl is-active`, `ip -j link`/`ip -j addr`
 for bridges and ports, the helper's mode and owner, and `bridge.conf`.

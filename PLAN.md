@@ -14,7 +14,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 | Field | Value |
 |---|---|
 | Current milestone | **M12** |
-| Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
+| Milestone state | `AWAITING_REVIEW` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
 | Last completed subtask | M12.3.1 |
 | Last updated | 2026-12-26 |
 
@@ -1384,3 +1384,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M12.3.1 · README requirements (pkexec, dnsmasq, NetworkManager/networkd), manual Shared and Bridged split into macOS / Linux (steps, connection drop, what gets installed, Flatpak), three Linux troubleshooting rows, architecture networking + platforms + files, CHANGELOG Linux networking; M12 🚧 marker removed; .deb Recommends dnsmasq-base and pkexec
 2026-12-26 · M12.2.5.fix · requirements review: LinuxNetStatus.helper_runnable (in the kvm group via `id -nG`, root, or a 4755 helper) and a "kvm group" warning row with the usermod fix (VMs outside the group would fail with QEMU's permission error); Linux gateway label shortened; manual: networkd may give the bridge another DHCP address, kvm group needed
 2026-12-26 · M12.2.2.fix · requirements review: Apply restarted every kept unit, and a shared network's restart makes its bridge again (VMs on it lose their network) → files are written through jb_put (temp file, replaced only when different) and a unit is restarted only when its files changed, else just started; tested for real in a temp dir
+2026-12-26 · M12 COMPLETE · awaiting review — see docs/reviews/M12.md (privileged path never run here, by the user's choice)
