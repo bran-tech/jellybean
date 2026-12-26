@@ -13,8 +13,8 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 
 | Field | Value |
 |---|---|
-| Current milestone | **M11** |
-| Milestone state | `AWAITING_REVIEW` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
+| Current milestone | **M12** |
+| Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
 | Last completed subtask | M11.7.1 |
 | Last updated | 2026-12-26 |
 
@@ -1371,3 +1371,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.6.3 BLOCKED · flatpak-builder not installed (sudo); manifest untested
 2026-12-26 · M11.6.4 BLOCKED · CircleCI CLI not installed; config untested until pushed
 2026-12-26 · M11 COMPLETE · review in docs/reviews/M11.md
+2026-12-26 · M12 START · user said "continue with m12" in chat after the M11 review (M11 review box left for the user to tick)
