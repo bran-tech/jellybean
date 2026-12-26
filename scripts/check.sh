@@ -6,6 +6,19 @@ cd "$(dirname "$0")/.."
 
 step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 
+if [ "$(uname -s)" = Linux ]; then
+  # Tauri's system libraries (see README "Building on Linux").
+  missing=()
+  for pc in webkit2gtk-4.1:libwebkit2gtk-4.1-dev openssl:libssl-dev librsvg-2.0:librsvg2-dev; do
+    pkg-config --exists "${pc%%:*}" 2>/dev/null || missing+=("${pc#*:}")
+  done
+  command -v cc >/dev/null || missing+=(build-essential)
+  if [ ${#missing[@]} -gt 0 ]; then
+    printf '\033[1;31mMissing build libraries.\033[0m Install them with:\n  sudo apt install %s\n' "${missing[*]}" >&2
+    exit 1
+  fi
+fi
+
 if [ ! -d node_modules ]; then
   step "npm ci"
   npm ci

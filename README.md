@@ -52,6 +52,25 @@ scripts/check.sh      # all formatters, linters and tests
 scripts/build-dmg.sh  # release app + DMG in target/release/bundle/
 ```
 
+### Building on Linux
+
+> 🚧 Planned for M11: Linux support is in progress; the app does not run on Linux yet.
+
+Prerequisites on Ubuntu 26.04 (other distributions: the same libraries under their names):
+
+```sh
+# build
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
+# run: QEMU, UEFI firmware, software TPM
+sudo apt install qemu-system-x86 qemu-system-arm qemu-utils ovmf qemu-efi-aarch64 swtpm swtpm-tools
+# KVM access (then log out and back in)
+sudo usermod -aG kvm $USER
+```
+
+`scripts/check.sh` stops early and names the missing package if the build libraries aren't there.
+
+### Signing (macOS)
+
 The DMG is signed ad hoc. With an Apple Developer ID, `scripts/sign-notarize.sh` builds a signed and
 notarised one instead (see the script's header for setup). The version comes from `Cargo.toml` and
 must match `package.json`.
