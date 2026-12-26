@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M12** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M11.7.1 |
+| Last completed subtask | M12.1.1 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -1067,12 +1067,15 @@ your password once. A Linux VM with NAT + Bridged cards shows two interfaces in 
 bridged one gets a LAN address another device can ping. After a host reboot the networks are still there.
 
 ### M12.1 Design
-- [ ] **M12.1.1** Design doc
+- [x] **M12.1.1** Design doc
   `docs/decisions/linux-networking.md` compares: `-netdev bridge` + `qemu-bridge-helper` with
   `/etc/qemu/bridge.conf`; a Jellybean-made bridge with dnsmasq and nftables NAT for Shared;
   reusing libvirt's `virbr0` when it's there; macvtap for Bridged; passt instead of slirp for NAT.
   It also covers the privileged step (pkexec + systemd units), uninstall and security.
   User decides.
+  DECIDED (2026-12-26): own bridges + dnsmasq + nft for Shared; a host bridge via NetworkManager or
+  systemd-networkd for Bridged (Ethernet only); qemu-bridge-helper; `pkexec /bin/sh -c`. No real
+  network changes on the agent's machine.
 
 ### M12.2 Implementation (subtasks follow from the decision)
 - [ ] **M12.2.1** Host interfaces: `ip -j link` / `ip -j addr`, Wi‑Fi vs Ethernet, up/down; recorded-output tests.
@@ -1372,3 +1375,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.6.4 BLOCKED · CircleCI CLI not installed; config untested until pushed
 2026-12-26 · M11 COMPLETE · review in docs/reviews/M11.md
 2026-12-26 · M12 START · user said "continue with m12" in chat after the M11 review (M11 review box left for the user to tick)
+2026-12-26 · M12.1.1 · docs/decisions/linux-networking.md; user chose S1 (own jb-<name> bridges, dnsmasq, nft NAT, systemd unit each) + B1 (jbbr-<if> host bridge via NetworkManager or networkd, Ethernet only) + qemu-bridge-helper (dpkg-statoverride root:kvm 4750) + pkexec sh; testing: nothing real on this machine

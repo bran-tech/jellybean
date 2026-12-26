@@ -1,6 +1,8 @@
 # Decision: Shared and Bridged networking on Linux (M12)
 
-Status: **proposed 2026-12-26, waiting for the user's decision.**
+Status: **decided 2026-12-26: S1 (Jellybean's own bridges) + B1 (host bridge, Ethernet only) + Q1
+(`qemu-bridge-helper`) + P1 (`pkexec /bin/sh -c`)**. Nothing is changed on the agent's machine
+for real (no sudo, no apt): real checks are left for the review.
 
 M10 gave macOS Shared and Bridged cards, managed in **Preferences → Network** with one
 administrator prompt (`docs/decisions/vmnet-service.md`). M11 left Linux with NAT only (QEMU's
@@ -122,13 +124,11 @@ these firewalls and adds narrow rules for each, which **Remove all** takes away 
 The sandbox can't run `pkexec` on the host (`flatpak-spawn --host` was refused in M11.6), and the
 bundled QEMU's helper isn't setuid. The Flatpak stays NAT only and says so in Preferences → Network.
 
-## Questions for the user
+## Decisions (user, 2026-12-26)
 
-1. **Bridged**: B1 (host bridge through NetworkManager or networkd; the connection drops briefly at
-   apply) or B2 (macvtap; a password prompt at every VM start)? Recommended: **B1**.
-2. **Shared**: S1 only, or S1 plus S2 (offer libvirt's `virbr0` when it's there)? Recommended: **S1 only**.
-3. **Privileged step**: P1 (generic polkit dialog, works from source) or P2 (polkit policy and a
-   fixed helper in the `.deb`)? Recommended: **P1 now**, P2 as a later improvement.
-4. **Testing on this machine**: it's reached over `eth0` and has passwordless sudo. Shared can be
-   tested here for real. Bridging `eth0` risks cutting the session off, so it would be tested on a
-   VM (nested) or left for the review.
+| Question | Choice |
+|---|---|
+| Bridged | **B1**: host bridge through NetworkManager or systemd-networkd, Ethernet only |
+| Shared | **S1** only (libvirt's `virbr0` isn't offered) |
+| Privileged step | **P1** `pkexec /bin/sh -c`; P2 (polkit policy and helper) is a possible later improvement |
+| Testing | Nothing real on the agent's machine: unit tests on recorded output and generated files; real runs at the review |
