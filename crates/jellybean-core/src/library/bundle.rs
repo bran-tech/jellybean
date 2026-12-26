@@ -305,6 +305,7 @@ impl Bundle {
 
 /// Moves a file or folder to the system Trash (recoverable by the user).
 pub fn move_to_trash(path: &Path) -> Result<()> {
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut ctx = trash::TrashContext::default();
     #[cfg(target_os = "macos")]
     {
