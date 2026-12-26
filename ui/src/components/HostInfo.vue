@@ -116,7 +116,11 @@
         <h2>Resources</h2>
         <dl class="grid">
           <dt>Host</dt>
-          <dd>{{ info.os }} · {{ info.host_arch ? archLabel(info.host_arch) : 'unknown CPU' }}</dd>
+          <dd data-test="host-os">
+            {{ info.os_description || info.os }} ·
+            {{ info.host_arch ? archLabel(info.host_arch) : 'unknown CPU' }}
+            <span v-if="info.cpu_model" class="muted">({{ info.cpu_model }})</span>
+          </dd>
           <dt>CPUs</dt>
           <dd>
             {{ info.resources.cpu_count }} logical

@@ -704,34 +704,15 @@ pub async fn vm_diagnostics(state: State<'_, AppState>, id: Uuid) -> Result<Stri
     let dir = state.run(move |lib| Ok(lib.get(id)?.path)).await?;
     tauri::async_runtime::spawn_blocking(move || {
         let host = crate::commands::detect_host();
-        jellybean_core::diagnostics::report(env!("CARGO_PKG_VERSION"), &os_version(), &host, &dir)
+        jellybean_core::diagnostics::report(
+            env!("CARGO_PKG_VERSION"),
+            &host.os_description,
+            &host,
+            &dir,
+        )
     })
     .await
     .map_err(|e| Error::Busy(format!("Could not collect diagnostics: {e}")))
-}
-
-/// E.g. "macOS 26.2 (25C56)"; the OS name elsewhere.
-fn os_version() -> String {
-    #[cfg(target_os = "macos")]
-    {
-        let get = |arg: &str| {
-            std::process::Command::new("sw_vers")
-                .arg(arg)
-                .output()
-                .ok()
-                .filter(|o| o.status.success())
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        };
-        match (get("-productVersion"), get("-buildVersion")) {
-            (Some(v), Some(b)) => format!("macOS {v} ({b})"),
-            (Some(v), None) => format!("macOS {v}"),
-            _ => "macOS".into(),
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        std::env::consts::OS.to_string()
-    }
 }
 
 /// Opens `path` with its default app (argument vector, no shell).

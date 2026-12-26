@@ -20,6 +20,8 @@ const resources = {
 const found: HostInfo = {
   host_arch: 'aarch64',
   os: 'macos',
+  os_description: 'macOS 26.2 (25C56)',
+  cpu_model: 'Apple M4',
   qemu_found: true,
   binaries: {
     aarch64: '/opt/homebrew/bin/qemu-system-aarch64',
@@ -102,6 +104,20 @@ describe('HostInfo', () => {
     expect(wrapper.text()).toContain('edk2-aarch64-code.fd')
     expect(wrapper.find('[data-test="install-hint"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="tools"]').text()).toContain('/opt/homebrew/bin/swtpm')
+  })
+
+  it('names the OS and CPU model', async () => {
+    hostInfo.mockResolvedValue({
+      ...found,
+      os: 'linux',
+      os_description: 'Ubuntu 26.04.1 LTS',
+      cpu_model: 'Intel Core i7',
+    })
+    const wrapper = mount(HostView)
+    await flushPromises()
+    const os = wrapper.get('[data-test="host-os"]').text()
+    expect(os).toContain('Ubuntu 26.04.1 LTS')
+    expect(os).toContain('(Intel Core i7)')
   })
 
   it('tells how to install swtpm when it is missing', async () => {

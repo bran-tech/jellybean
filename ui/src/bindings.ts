@@ -631,6 +631,10 @@ export type HostInfo_Deserialize = {
 	host_arch?: Arch | null,
 	/**  `macos`, `linux`, `windows`, … */
 	os: string,
+	/**  The OS in words, e.g. "Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)". */
+	os_description: string,
+	/**  The CPU's name, when the OS reports it. */
+	cpu_model?: string | null,
 	/**  At least one `qemu-system-*` binary was found. */
 	qemu_found: boolean,
 	binaries: QemuBinaries_Deserialize,
@@ -661,6 +665,10 @@ export type HostInfo_Serialize = {
 	host_arch: Arch | null,
 	/**  `macos`, `linux`, `windows`, … */
 	os: string,
+	/**  The OS in words, e.g. "Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)". */
+	os_description: string,
+	/**  The CPU's name, when the OS reports it. */
+	cpu_model: string | null,
 	/**  At least one `qemu-system-*` binary was found. */
 	qemu_found: boolean,
 	binaries: QemuBinaries_Serialize,

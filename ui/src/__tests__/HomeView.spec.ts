@@ -20,6 +20,8 @@ function host(over: Partial<HostInfo_Serialize>): HostInfo_Serialize {
   return {
     host_arch: 'aarch64',
     os: 'macos',
+    os_description: 'macOS 26.2 (25C56)',
+    cpu_model: 'Apple M4',
     qemu_found: true,
     version: { major: 10, minor: 1, patch: 0 },
     min_version: { major: 9, minor: 0, patch: 0 },

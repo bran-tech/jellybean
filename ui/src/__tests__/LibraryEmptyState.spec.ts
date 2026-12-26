@@ -35,6 +35,8 @@ const ITEMS: SetupItem[] = [
 describe('setupItems', () => {
   const base = {
     os: 'macos',
+    os_description: 'macOS 26.2 (25C56)',
+    cpu_model: 'Apple M4',
     qemu_found: true,
     version: { major: 10, minor: 1, patch: 0 },
     min_version: { major: 9, minor: 0, patch: 0 },

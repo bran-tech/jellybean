@@ -18,7 +18,8 @@ fn arch_name(arch: crate::Arch) -> &'static str {
 /// How many lines of the newest log the report includes.
 pub const LOG_LINES: usize = 200;
 
-/// The report for the VM in `bundle_dir`. `os_version` is e.g. "macOS 26.2".
+/// The report for the VM in `bundle_dir`. `os_version` is e.g. "macOS 26.2"
+/// ([`HostInfo::os_description`]).
 pub fn report(app_version: &str, os_version: &str, host: &HostInfo, bundle_dir: &Path) -> String {
     let mut out = String::new();
     let w = &mut out;
@@ -36,6 +37,9 @@ pub fn report(app_version: &str, os_version: &str, host: &HostInfo, bundle_dir: 
             .unwrap_or_default(),
         r.memory_mib / 1024
     );
+    if let Some(cpu) = &host.cpu_model {
+        let _ = writeln!(w, "CPU: {cpu}");
+    }
     let _ = writeln!(
         w,
         "QEMU: {}{}",

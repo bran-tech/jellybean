@@ -35,6 +35,10 @@ pub struct HostInfo {
     pub host_arch: Option<Arch>,
     /// `macos`, `linux`, `windows`, …
     pub os: String,
+    /// The OS in words, e.g. "Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)".
+    pub os_description: String,
+    /// The CPU's name, when the OS reports it.
+    pub cpu_model: Option<String>,
     /// At least one `qemu-system-*` binary was found.
     pub qemu_found: bool,
     pub binaries: QemuBinaries,
@@ -135,6 +139,8 @@ impl HostInfo {
         HostInfo {
             host_arch,
             os,
+            os_description: super::os::os_description(),
+            cpu_model: super::os::cpu_model(),
             qemu_found,
             binaries,
             version,
