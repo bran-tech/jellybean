@@ -42,7 +42,14 @@
     "copyright": "© 2026 Teodor Bran. MIT licence.",
     "category": "DeveloperTool",
     "shortDescription": "Run Linux and Windows virtual machines with QEMU",
-    "longDescription": "Jellybean is a desktop manager for QEMU virtual machines: create ARM and x86 guests from presets, run them natively with Hypervisor.framework or emulated, and use them in a built-in console.",
+    "longDescription": "Jellybean is a desktop manager for QEMU virtual machines: create ARM and x86 guests from presets, run them natively on the host's hypervisor (Hypervisor.framework on macOS, KVM on Linux) or emulated, and use them in a built-in console.",
+    "linux": {
+      "deb": {
+        "depends": ["qemu-system-x86", "qemu-system-arm", "qemu-utils", "ovmf", "qemu-efi-aarch64"],
+        "recommends": ["swtpm", "swtpm-tools"],
+        "section": "admin"
+      }
+    },
     "macOS": {
       "minimumSystemVersion": "13.0",
       "signingIdentity": "-"

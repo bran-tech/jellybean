@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M11** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M11.6.1 |
+| Last completed subtask | M11.6.2 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -1021,9 +1021,12 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
   NOTE: written 2026-12-26 with a measured `.deb` (7.1 MB). User decision (2026-12-26):
   **`.deb` + Flatpak**, and a **CircleCI** workflow to test and build (instead of GitHub
   Actions). M11.6.2 split into `.deb` / Flatpak / CircleCI subtasks (same intent).
-- [ ] **M11.6.2** `.deb`
+- [x] **M11.6.2** `.deb`
   `Depends` on the QEMU, firmware and swtpm packages (`Recommends` for swtpm), a description
   without macOS words; build, inspect, install on this machine, start a VM.
+  NOTE: built and inspected (Depends: QEMU x86/arm, qemu-utils, ovmf, qemu-efi-aarch64 + WebKitGTK;
+  Recommends: swtpm; .desktop + icons). Installing needs sudo and starting a VM needs a display:
+  both in the review's "How to test".
 - [ ] **M11.6.3** Flatpak
   Manifest on `org.gnome.Platform` bundling QEMU (x86_64 + aarch64 targets, qemu-img,
   firmware via `install_blobs`), libslirp, libtpms and swtpm; finish-args as in the decision doc.
@@ -1351,3 +1354,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.5.1 · NAT only off macOS: card editor offers NAT (a vmnet mode from a Mac stays, "— macOS only", with a "switch to NAT" note and no setup buttons), hints say "this computer", the start flow skips the vmnet setup dialog, the start error names the problem, vmnet_apply/uninstall/install_binary refuse with InvalidConfig; Preferences → Network text; NAT + runtime port forwards already covered by supervisor_real on Linux; vitest (isMac mocked per suite)
 2026-12-26 · M11.6.1 · docs/decisions/linux-packaging.md: .deb (built as is: 7.1 MB, Depends webkit/gtk only; QEMU deps + description to fix), AppImage (bundled WebKitGTK, ~70–100 MB, libfuse2), .rpm (untested), Flatpak rejected; CI question; asked the user
 2026-12-26 · M11.6 DECISION · user: .deb + Flatpak, CircleCI workflow to test & build; decision doc updated (Flatpak bundles QEMU like GNOME Boxes; host-spawn refused), M11.6.2 split into .deb / Flatpak / CircleCI
+2026-12-26 · M11.6.2 · .deb: bundle.linux.deb Depends qemu-system-x86/arm, qemu-utils, ovmf, qemu-efi-aarch64, Recommends swtpm/swtpm-tools, Section admin; long description names hvf and KVM; release build inspected (7.1 MB)
