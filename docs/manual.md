@@ -278,9 +278,13 @@ comes with QEMU.
 4. **Apply changes** and enter your password once.
 
 While a port is first bridged, it loses its connection for a few seconds: the new bridge
-`jbbr-<port>` takes over its address, with the same MAC, so DHCP gives it the same address. With
-systemd-networkd the bridge always gets its address from DHCP. A static address on the port isn't
-carried over.
+`jbbr-<port>` takes over with the port's MAC address, and DHCP usually gives it the same address
+(with systemd-networkd it can change, as networkd identifies itself by DUID). With systemd-networkd
+the bridge always uses DHCP: a static address on the port isn't carried over.
+
+VMs join the bridges through the bridge helper, which only members of the `kvm` group may run
+(KVM needs that group too). **This computer** says when you're not in it:
+`sudo usermod -aG kvm $USER`, then log out and back in.
 
 What gets installed (and removed by **Remove all…**):
 

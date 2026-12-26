@@ -136,7 +136,7 @@
             <div class="net-shared__grid">
               <MTextInput
                 v-model="spec.gateway"
-                :label="`Gateway (${host})`"
+                :label="linux ? 'Gateway' : 'Gateway (your Mac)'"
                 placeholder="192.168.107.1"
                 :maxlength="15"
                 :disabled="!binaryReady || !!busy"
@@ -398,6 +398,14 @@ export default defineComponent({
           ...ok(!!l.stack),
         },
       ]
+      if (l.helper && !l.helper_runnable)
+        out.push({
+          key: 'group',
+          title: 'kvm group',
+          text: "You're not in it, so VMs can't join the bridges. Run sudo usermod -aG kvm $USER, then log out and back in.",
+          tone: 'warning' as Tone,
+          badge: 'Missing',
+        })
       if (fw.length)
         out.push({
           key: 'firewall',

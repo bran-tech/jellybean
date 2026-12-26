@@ -792,6 +792,10 @@ pub struct LinuxNetStatus {
     pub helper: Option<PathBuf>,
     /// The helper is setuid root (else the next apply makes it so).
     pub helper_setuid: bool,
+    /// This process may run the helper once it's set up: it's in the [`HELPER_GROUP`], or the
+    /// helper is already runnable by everyone (Fedora ships it 4755). VMs can't join a bridge
+    /// otherwise; joining the group takes a new login.
+    pub helper_runnable: bool,
     /// Who owns the wired ports (Bridged needs one).
     pub stack: Option<NetStack>,
     pub firewalls: Firewalls,
@@ -945,6 +949,32 @@ pub fn install_hint(
     })
 }
 
+/// The names in `id -nG` output.
+pub fn parse_groups(text: &str) -> Vec<String> {
+    text.split_whitespace().map(str::to_owned).collect()
+}
+
+/// Whether this process can run the helper: everyone can when it's setuid and world-executable;
+/// else only members of [`HELPER_GROUP`] (Jellybean's 4750 root:kvm), or root.
+pub fn helper_runnable(world_exec_setuid: bool, groups: &[String], root: bool) -> bool {
+    root || world_exec_setuid || groups.iter().any(|g| g == HELPER_GROUP)
+}
+
+fn world_exec_setuid(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(path)
+            .map(|m| m.uid() == 0 && m.mode() & 0o4001 == 0o4001)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 fn is_setuid_root(path: &Path) -> bool {
     #[cfg(unix)]
     {
@@ -971,7 +1001,19 @@ pub fn status() -> LinuxNetStatus {
         .collect();
     let active = active_units(&services);
     let family = super::os::linux_family();
+    let id = |args: &[&str]| {
+        first(&["/usr/bin/id", "/bin/id"])
+            .and_then(|id| super::run::run_capture(&id, args).ok())
+            .unwrap_or_default()
+    };
+    let groups = parse_groups(&id(&["-nG"]));
+    let root = id(&["-u"]).trim() == "0";
     LinuxNetStatus {
+        helper_runnable: helper_runnable(
+            helper.as_deref().is_some_and(world_exec_setuid),
+            &groups,
+            root,
+        ),
         flatpak: super::os::in_flatpak(),
         install_hint: install_hint(
             family,
@@ -1451,6 +1493,18 @@ pid-file=
             pkexec_args("x")[..2],
             ["/bin/sh".to_string(), "-c".to_string()]
         );
+    }
+
+    #[test]
+    fn helper_group() {
+        assert_eq!(
+            parse_groups("teo adm sudo kvm\n"),
+            ["teo", "adm", "sudo", "kvm"]
+        );
+        assert!(helper_runnable(false, &parse_groups("teo kvm"), false));
+        assert!(!helper_runnable(false, &parse_groups("teo sudo"), false));
+        assert!(helper_runnable(true, &[], false), "Fedora's 4755 helper");
+        assert!(helper_runnable(false, &[], true));
     }
 
     #[test]

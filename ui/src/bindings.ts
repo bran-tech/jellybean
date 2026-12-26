@@ -892,6 +892,12 @@ export type LinuxNetStatus_Deserialize = {
 	helper?: string | null,
 	/**  The helper is setuid root (else the next apply makes it so). */
 	helper_setuid: boolean,
+	/**
+	 *  This process may run the helper once it's set up: it's in the [`HELPER_GROUP`], or the
+	 *  helper is already runnable by everyone (Fedora ships it 4755). VMs can't join a bridge
+	 *  otherwise; joining the group takes a new login.
+	 */
+	helper_runnable: boolean,
 	/**  Who owns the wired ports (Bridged needs one). */
 	stack?: NetStack | null,
 	firewalls: Firewalls,
@@ -916,6 +922,12 @@ export type LinuxNetStatus_Serialize = {
 	helper: string | null,
 	/**  The helper is setuid root (else the next apply makes it so). */
 	helper_setuid: boolean,
+	/**
+	 *  This process may run the helper once it's set up: it's in the [`HELPER_GROUP`], or the
+	 *  helper is already runnable by everyone (Fedora ships it 4755). VMs can't join a bridge
+	 *  otherwise; joining the group takes a new login.
+	 */
+	helper_runnable: boolean,
 	/**  Who owns the wired ports (Bridged needs one). */
 	stack: NetStack | null,
 	firewalls: Firewalls,

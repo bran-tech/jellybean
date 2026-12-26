@@ -93,6 +93,7 @@ function linuxStatus(over: Partial<LinuxNetStatus_Serialize> = {}): LinuxNetStat
     dnsmasq: '/usr/sbin/dnsmasq',
     helper: '/usr/lib/qemu/qemu-bridge-helper',
     helper_setuid: true,
+    helper_runnable: true,
     stack: 'network_manager',
     firewalls: { docker: false, firewalld: false, ufw: false },
     allowed_bridges: [],
@@ -313,6 +314,7 @@ describe('Preferences → Network', () => {
         linux: linuxStatus({
           dnsmasq: null,
           helper_setuid: false,
+          helper_runnable: false,
           firewalls: { docker: true, firewalld: false, ufw: false },
           install_hint: 'sudo apt install dnsmasq-base',
         }),
@@ -325,6 +327,7 @@ describe('Preferences → Network', () => {
     expect(q('[data-test="linux-check-helper"]').textContent).toContain('Next Apply')
     expect(q('[data-test="linux-check-stack"]').textContent).toContain('NetworkManager')
     expect(q('[data-test="linux-check-firewall"]').textContent).toContain('Docker')
+    expect(q('[data-test="linux-check-group"]').textContent).toContain('usermod -aG kvm')
     expect(q('[data-test="linux-install-hint"]').textContent).toContain(
       'sudo apt install dnsmasq-base',
     )
