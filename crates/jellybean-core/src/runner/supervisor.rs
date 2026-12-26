@@ -256,7 +256,7 @@ impl Supervisor {
                 ))
             }
         };
-        let vmnet_sockets = vmnet::sockets_for(&vm.networks, &spec.vmnet)?;
+        let host_nets = vmnet::endpoints_for(&vm.networks, &spec.vmnet)?;
         let console = if vm.display.vnc {
             let mut taken: Vec<u16> = vms
                 .iter()
@@ -278,7 +278,7 @@ impl Supervisor {
                 firmware: &spec.firmware,
                 extra_args: &spec.extra_args,
                 console,
-                vmnet_sockets: &vmnet_sockets,
+                host_nets: &host_nets,
             },
         )?;
         std::fs::create_dir_all(bundle.dir.join("run"))?;

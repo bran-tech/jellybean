@@ -206,7 +206,7 @@ fn tcg_boot_times() {
                 firmware: &host.firmware,
                 extra_args: "",
                 console: None,
-                vmnet_sockets: &[],
+                host_nets: &[],
             },
         )
         .unwrap();

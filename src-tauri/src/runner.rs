@@ -292,8 +292,8 @@ fn preview(config: &VmConfig, dir: &std::path::Path, spec: &LaunchSpec) -> Resul
         config.system.accel_pref,
         spec.hypervisor_note.as_deref(),
     )?;
-    let preview_sockets =
-        jellybean_core::host::vmnet::preview_sockets(&config.networks, &spec.vmnet);
+    let preview_nets =
+        jellybean_core::host::vmnet::preview_endpoints(&config.networks, &spec.vmnet);
     let args = build_args(
         config,
         &LaunchContext {
@@ -307,7 +307,7 @@ fn preview(config: &VmConfig, dir: &std::path::Path, spec: &LaunchSpec) -> Resul
             } else {
                 None
             },
-            vmnet_sockets: &preview_sockets,
+            host_nets: &preview_nets,
         },
     )?;
     Ok(CommandPreview {

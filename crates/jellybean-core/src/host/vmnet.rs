@@ -1,7 +1,9 @@
-//! socket_vmnet: the root daemon that gives guests vmnet "shared" or "bridged" networking
-//! (see `docs/research/vmnet.md`). This module finds its sockets: first those of Jellybean's own
-//! daemons (installed from Preferences → Network, see [`super::vmnet_service`]), then those of a
-//! Homebrew service set up by hand.
+//! Where a Shared or Bridged card connects. On macOS that's socket_vmnet, the root daemon that
+//! gives guests vmnet "shared" or "bridged" networking (see `docs/research/vmnet.md`): this
+//! module finds its sockets, first those of Jellybean's own daemons (installed from
+//! Preferences → Network, see [`super::vmnet_service`]), then those of a Homebrew service set
+//! up by hand. On Linux it's a host bridge joined through `qemu-bridge-helper`
+//! ([`super::linux_net`]): the same lists hold `/sys/class/net/<bridge>` in place of a socket.
 
 use std::path::{Path, PathBuf};
 
@@ -27,6 +29,18 @@ pub struct VmnetInfo {
     pub shared: Vec<SharedSocket>,
     /// Bridged-mode sockets, one per host interface, sorted by interface.
     pub bridged: Vec<BridgedSocket>,
+    /// Linux: the setuid `qemu-bridge-helper` VMs join the bridges with. `None` on macOS, and
+    /// on Linux while the helper isn't set up (then no card can join a bridge).
+    pub bridge_helper: Option<PathBuf>,
+}
+
+/// How a card in a Shared or Bridged mode reaches its network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostNet {
+    /// socket_vmnet's unix socket (macOS): `-netdev stream`.
+    Socket(PathBuf),
+    /// A host bridge, joined through the helper (Linux): `-netdev bridge`.
+    Bridge { bridge: String, helper: PathBuf },
 }
 
 impl VmnetInfo {
@@ -149,7 +163,64 @@ pub fn detect_in(dirs: &[PathBuf]) -> VmnetInfo {
     info
 }
 
+/// Where Linux lists its network interfaces: a bridge that exists has a folder here.
+pub const SYS_CLASS_NET: &str = "/sys/class/net";
+
+/// Linux: Jellybean's networks whose units are in `unit_dir` and whose bridge exists in
+/// `sys_net`, with `helper` if it's ready. Allowed bridges only: the helper refuses others.
+pub fn detect_linux_in(
+    unit_dir: &Path,
+    sys_net: &Path,
+    helper: Option<PathBuf>,
+    allowed: &[String],
+) -> VmnetInfo {
+    use super::linux_net::{bridged_bridge, installed_in, shared_bridge, InstalledNet};
+    let mut info = VmnetInfo {
+        bridge_helper: helper,
+        ..VmnetInfo::default()
+    };
+    for (_, net) in installed_in(unit_dir) {
+        let bridge = match &net {
+            InstalledNet::Shared(s) => shared_bridge(&s.name),
+            InstalledNet::Bridged { port, .. } => bridged_bridge(port),
+        };
+        let path = sys_net.join(&bridge);
+        if !path.exists() || !allowed.contains(&bridge) {
+            continue;
+        }
+        match net {
+            InstalledNet::Shared(s) => info.shared.push(SharedSocket {
+                name: s.name,
+                socket: path,
+            }),
+            InstalledNet::Bridged { port, .. } => info.bridged.push(BridgedSocket {
+                interface: port,
+                socket: path,
+            }),
+        }
+    }
+    info.shared.sort_by(|a, b| a.name.cmp(&b.name));
+    info.bridged.sort_by(|a, b| a.interface.cmp(&b.interface));
+    info
+}
+
+/// Linux: Jellybean's bridges and the helper, read without root.
+#[cfg(target_os = "linux")]
+pub fn detect() -> VmnetInfo {
+    let st = super::linux_net::status();
+    if st.flatpak {
+        return VmnetInfo::default();
+    }
+    detect_linux_in(
+        Path::new(super::linux_net::UNIT_DIR),
+        Path::new(SYS_CLASS_NET),
+        st.helper.filter(|_| st.helper_setuid),
+        &st.allowed_bridges,
+    )
+}
+
 /// Jellybean's sockets, then Homebrew's.
+#[cfg(not(target_os = "linux"))]
 pub fn detect() -> VmnetInfo {
     detect_managed_in(
         Path::new(super::vmnet_service::RUN_DIR),
@@ -203,14 +274,73 @@ pub fn socket_for(net: &NetworkConfig, info: &VmnetInfo) -> Result<Option<PathBu
     let socket = info.socket_of(&managed);
     let what = network_name(&managed);
     let Some(socket) = socket else {
-        return Err(Error::InvalidConfig(format!(
-            "The \"{what}\" network is not set up on this Mac. Turn it on in Preferences → \
-             Network (macOS asks for your password once), or give the card NAT in Settings → \
-             Network."
-        )));
+        return Err(not_set_up(&what));
     };
     check_accepts(&socket, &what)?;
     Ok(Some(socket))
+}
+
+fn not_set_up(what: &str) -> Error {
+    Error::InvalidConfig(format!(
+        "The \"{what}\" network is not set up on this computer. Turn it on in Preferences → \
+         Network (it asks for your password once), or give the card NAT in Settings → Network."
+    ))
+}
+
+/// Where a Shared or Bridged card connects; `None` for NAT. macOS: [`socket_for`]. Linux: the
+/// card's bridge, which must exist, with the helper ready (it loses its setuid bit when a
+/// QEMU upgrade replaces it).
+pub fn endpoint_for(net: &NetworkConfig, info: &VmnetInfo) -> Result<Option<HostNet>> {
+    if !cfg!(target_os = "linux") {
+        return Ok(socket_for(net, info)?.map(HostNet::Socket));
+    }
+    let Some(managed) = managed_network(net) else {
+        return Ok(None);
+    };
+    let Some(path) = info.socket_of(&managed) else {
+        return Err(not_set_up(&network_name(&managed)));
+    };
+    let Some(helper) = info.bridge_helper.clone() else {
+        return Err(Error::InvalidConfig(
+            "qemu-bridge-helper is not set up, so the VM can't join the network. Click Apply \
+             in Preferences → Network to repair it."
+                .into(),
+        ));
+    };
+    Ok(Some(HostNet::Bridge {
+        bridge: path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        helper,
+    }))
+}
+
+/// [`endpoint_for`] each card, by index.
+pub fn endpoints_for(nets: &[NetworkConfig], info: &VmnetInfo) -> Result<Vec<Option<HostNet>>> {
+    nets.iter().map(|n| endpoint_for(n, info)).collect()
+}
+
+/// What each card would connect to, for the command-line preview (nothing checked). On
+/// Linux without the setup, the bridge Jellybean would make and the helper's usual path.
+pub fn preview_endpoints(nets: &[NetworkConfig], info: &VmnetInfo) -> Vec<Option<HostNet>> {
+    nets.iter()
+        .map(|n| {
+            if cfg!(target_os = "linux") {
+                let managed = managed_network(n)?;
+                let bridge = match &managed {
+                    ManagedNetwork::Shared(name) => super::linux_net::shared_bridge(name),
+                    ManagedNetwork::Bridged(port) => super::linux_net::bridged_bridge(port),
+                };
+                let helper = info.bridge_helper.clone().unwrap_or_else(|| {
+                    Path::new(super::binaries::BRIDGE_HELPER_DIRS[0])
+                        .join(super::binaries::BRIDGE_HELPER)
+                });
+                return Some(HostNet::Bridge { bridge, helper });
+            }
+            preview_socket(n, info).map(HostNet::Socket)
+        })
+        .collect()
 }
 
 /// [`socket_for`] each card, by index.
@@ -418,6 +548,113 @@ mod tests {
             Some(PathBuf::from("/var/run/dev.jellybean.vmnet.bridged.en0"))
         );
         assert_eq!(preview_socket(&net(NetworkMode::User, None), &info), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_bridges_from_units() {
+        use crate::host::linux_net::{
+            bridged_unit, bridged_unit_text, shared_unit, shared_unit_text,
+        };
+        use crate::host::linux_net::{Firewalls, NetStack};
+        let units = tmp();
+        let sys = tmp();
+        let def = crate::host::vmnet_service::SharedNetworkSpec::default_network();
+        let mut lab = def.clone();
+        lab.name = "lab".into();
+        for spec in [&def, &lab] {
+            std::fs::write(
+                units.path().join(shared_unit(&spec.name)),
+                shared_unit_text(spec, Firewalls::default()),
+            )
+            .unwrap();
+        }
+        std::fs::write(
+            units.path().join(bridged_unit("enp3s0")),
+            bridged_unit_text("enp3s0", NetStack::NetworkManager, Firewalls::default()),
+        )
+        .unwrap();
+        // jb-lab's unit is installed but its bridge isn't up: not offered.
+        for b in ["jb-default", "jbbr-enp3s0"] {
+            std::fs::create_dir(sys.path().join(b)).unwrap();
+        }
+        let helper = PathBuf::from("/usr/lib/qemu/qemu-bridge-helper");
+        let allowed = [
+            "jb-default".to_string(),
+            "jb-lab".into(),
+            "jbbr-enp3s0".into(),
+        ];
+        let info = detect_linux_in(units.path(), sys.path(), Some(helper.clone()), &allowed);
+        assert_eq!(info.shared.len(), 1);
+        assert_eq!(info.shared[0].socket, sys.path().join("jb-default"));
+        assert_eq!(info.bridged[0].interface, "enp3s0");
+
+        let shared = net(NetworkMode::VmnetShared, None);
+        let bridged = net(NetworkMode::VmnetBridged, Some("enp3s0"));
+        assert_eq!(
+            endpoints_for(&[NetworkConfig::default(), shared.clone(), bridged], &info).unwrap(),
+            [
+                None,
+                Some(HostNet::Bridge {
+                    bridge: "jb-default".into(),
+                    helper: helper.clone()
+                }),
+                Some(HostNet::Bridge {
+                    bridge: "jbbr-enp3s0".into(),
+                    helper: helper.clone()
+                }),
+            ]
+        );
+        let mut lab_card = shared.clone();
+        lab_card.shared_network = Some("lab".into());
+        let err = endpoint_for(&lab_card, &info).unwrap_err().to_string();
+        assert!(err.contains("not set up on this computer"), "{err}");
+
+        // Not in the helper's ACL: refused at detection, so the start says "not set up".
+        let info = detect_linux_in(units.path(), sys.path(), Some(helper.clone()), &[]);
+        assert!(info.shared.is_empty() && info.bridged.is_empty());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_helper_not_ready_is_explained() {
+        let units = tmp();
+        let sys = tmp();
+        std::fs::write(
+            units
+                .path()
+                .join(crate::host::linux_net::shared_unit("default")),
+            crate::host::linux_net::shared_unit_text(
+                &crate::host::vmnet_service::SharedNetworkSpec::default_network(),
+                Default::default(),
+            ),
+        )
+        .unwrap();
+        std::fs::create_dir(sys.path().join("jb-default")).unwrap();
+        let info = detect_linux_in(units.path(), sys.path(), None, &["jb-default".into()]);
+        let err = endpoint_for(&net(NetworkMode::VmnetShared, None), &info)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("qemu-bridge-helper is not set up"), "{err}");
+        // Nothing set up at all: the usual "turn it on" message.
+        let err = endpoint_for(&net(NetworkMode::VmnetShared, None), &VmnetInfo::default())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("Preferences → Network"), "{err}");
+        assert_eq!(
+            endpoint_for(&NetworkConfig::default(), &VmnetInfo::default()).unwrap(),
+            None
+        );
+        assert_eq!(
+            preview_endpoints(
+                &[net(NetworkMode::VmnetBridged, Some("enp3s0"))],
+                &VmnetInfo::default()
+            ),
+            [Some(HostNet::Bridge {
+                bridge: "jbbr-enp3s0".into(),
+                helper: "/usr/lib/qemu/qemu-bridge-helper".into()
+            })]
+        );
     }
 
     #[test]

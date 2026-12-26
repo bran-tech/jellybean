@@ -34,7 +34,10 @@ fn qemu_accepts_every_preset() {
     // A stand-in for socket_vmnet: QEMU only needs to connect.
     let vmnet = tmp.path().join("vmnet.sock");
     let _listener = std::os::unix::net::UnixListener::bind(&vmnet).unwrap();
-    let vmnet_sockets = [None, Some(vmnet.clone())];
+    let host_nets = [
+        None,
+        Some(jellybean_core::host::vmnet::HostNet::Socket(vmnet.clone())),
+    ];
     let iso = tmp.path().join("empty.iso");
     std::fs::write(&iso, vec![0u8; 1 << 20]).unwrap();
 
@@ -92,7 +95,7 @@ fn qemu_accepts_every_preset() {
                 extra_args: "",
                 // Real ports, so QEMU also checks the screen devices and `-vnc`.
                 console: Some(jellybean_core::runner::ports::allocate(&[]).unwrap()),
-                vmnet_sockets: &vmnet_sockets,
+                host_nets: &host_nets,
             };
             let mut args = build_args(&vm, &ctx).unwrap();
             // Paused, with a second monitor on stdin to quit right away.

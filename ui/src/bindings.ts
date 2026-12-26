@@ -24,7 +24,7 @@ export const commands = {
 	 * The vmnet sockets that answer to a connection now (Jellybean's first, then Homebrew's). Cheap:
 	 * the UI asks before starting a VM with a Shared or Bridged card.
 	 */
-	vmnetSockets: (options?: InvokeOptions) => __TAURI_INVOKE<VmnetInfo>("vmnet_sockets", undefined, options),
+	vmnetSockets: (options?: InvokeOptions) => __TAURI_INVOKE<VmnetInfo_Serialize>("vmnet_sockets", undefined, options),
 	/**
 	 * Makes the installed networks match `desired`, after one administrator password dialog.
 	 * macOS: socket_vmnet is copied fresh from Homebrew each time, so an upgrade there is picked
@@ -668,7 +668,7 @@ export type HostInfo_Deserialize = {
 	/**  Shell command that installs or upgrades QEMU, when that is needed. */
 	install_hint?: string | null,
 	/**  socket_vmnet's sockets, for the experimental vmnet network modes. */
-	vmnet: VmnetInfo,
+	vmnet: VmnetInfo_Deserialize,
 	/**  The `swtpm` binary (software TPM for Windows 11 guests), if found. */
 	swtpm?: string | null,
 	/**  Whether KVM can be used, on Linux; `None` elsewhere. */
@@ -706,7 +706,7 @@ export type HostInfo_Serialize = {
 	/**  Shell command that installs or upgrades QEMU, when that is needed. */
 	install_hint: string | null,
 	/**  socket_vmnet's sockets, for the experimental vmnet network modes. */
-	vmnet: VmnetInfo,
+	vmnet: VmnetInfo_Serialize,
 	/**  The `swtpm` binary (software TPM for Windows 11 guests), if found. */
 	swtpm: string | null,
 	/**  Whether KVM can be used, on Linux; `None` elsewhere. */
@@ -1591,7 +1591,10 @@ export type VmnetDesired = {
 };
 
 /**  What socket_vmnet offers on this host. */
-export type VmnetInfo = {
+export type VmnetInfo = VmnetInfo_Serialize | VmnetInfo_Deserialize;
+
+/**  What socket_vmnet offers on this host. */
+export type VmnetInfo_Deserialize = {
 	/**
 	 *  Shared networks with a socket, sorted by name. A Homebrew socket_vmnet service counts
 	 *  as `default` unless Jellybean has its own `default`.
@@ -1599,6 +1602,27 @@ export type VmnetInfo = {
 	shared: SharedSocket[],
 	/**  Bridged-mode sockets, one per host interface, sorted by interface. */
 	bridged: BridgedSocket[],
+	/**
+	 *  Linux: the setuid `qemu-bridge-helper` VMs join the bridges with. `None` on macOS, and
+	 *  on Linux while the helper isn't set up (then no card can join a bridge).
+	 */
+	bridge_helper?: string | null,
+};
+
+/**  What socket_vmnet offers on this host. */
+export type VmnetInfo_Serialize = {
+	/**
+	 *  Shared networks with a socket, sorted by name. A Homebrew socket_vmnet service counts
+	 *  as `default` unless Jellybean has its own `default`.
+	 */
+	shared: SharedSocket[],
+	/**  Bridged-mode sockets, one per host interface, sorted by interface. */
+	bridged: BridgedSocket[],
+	/**
+	 *  Linux: the setuid `qemu-bridge-helper` VMs join the bridges with. `None` on macOS, and
+	 *  on Linux while the helper isn't set up (then no card can join a bridge).
+	 */
+	bridge_helper: string | null,
 };
 
 /**  What Preferences → Network shows: the daemons, socket_vmnet, and what can be bridged. */

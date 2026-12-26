@@ -5,13 +5,14 @@
 //! QMP socket path short (unix socket paths are limited to ~104 bytes on macOS) and
 //! the command line readable in the "Show QEMU command line" view.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::AccelChoice;
 use crate::config::{
     Drive, DriveInterface, DriveKind, Firmware, NetworkConfig, NetworkMode, Protocol,
     DEFAULT_KEYBOARD_LAYOUT,
 };
+use crate::host::vmnet::HostNet;
 use crate::host::{Accel, FirmwareInfo, FirmwareRole};
 use crate::library::EFI_VARS_FILE;
 use crate::runner::ConsolePorts;
@@ -41,10 +42,10 @@ pub struct LaunchContext<'a> {
     /// Where to serve the screen (VNC and its WebSocket). `None` serves no screen,
     /// whatever `[display] vnc` says: the VM runs headless.
     pub console: Option<ConsolePorts>,
-    /// The socket_vmnet socket of each network card, by index (from
-    /// [`vmnet::sockets_for`](crate::host::vmnet::sockets_for)); `None` for a card that
-    /// isn't in a vmnet mode. Missing entries count as `None`.
-    pub vmnet_sockets: &'a [Option<PathBuf>],
+    /// Where each Shared or Bridged card connects, by index (from
+    /// [`vmnet::endpoints_for`](crate::host::vmnet::endpoints_for)): socket_vmnet's socket on
+    /// macOS, a host bridge on Linux. `None` for a NAT card; missing entries count as `None`.
+    pub host_nets: &'a [Option<HostNet>],
 }
 
 /// Builds the arguments (without the binary) to start `vm`.
@@ -464,17 +465,18 @@ fn display(a: &mut Args, vm: &VmConfig, ctx: &LaunchContext, buses: &mut Buses) 
 /// One NIC per network card (`net0`, `net1`, … in order, so the guest sees them in the
 /// same PCI order each start), each with its fixed MAC and its backend: user-mode NAT with
 /// the card's port forwards (they listen on 127.0.0.1 only, so a guest port is never
-/// exposed to the LAN), or socket_vmnet's unix socket through `-netdev stream` (no wrapper
-/// process; see `docs/research/vmnet.md`).
+/// exposed to the LAN), socket_vmnet's unix socket through `-netdev stream` (macOS; no
+/// wrapper process, see `docs/research/vmnet.md`), or a host bridge through `-netdev bridge`
+/// (Linux; `qemu-bridge-helper` makes the tap, see `docs/decisions/linux-networking.md`).
 fn network(a: &mut Args, vm: &VmConfig, ctx: &LaunchContext) -> Result<()> {
     for (i, net) in vm.networks.iter().enumerate() {
-        let socket = ctx.vmnet_sockets.get(i).and_then(Option::as_deref);
-        nic(a, net, &format!("net{i}"), socket)?;
+        let host = ctx.host_nets.get(i).and_then(Option::as_ref);
+        nic(a, net, &format!("net{i}"), host)?;
     }
     Ok(())
 }
 
-fn nic(a: &mut Args, net: &NetworkConfig, id: &str, socket: Option<&Path>) -> Result<()> {
+fn nic(a: &mut Args, net: &NetworkConfig, id: &str, host: Option<&HostNet>) -> Result<()> {
     let netdev = match net.mode {
         NetworkMode::User => {
             let mut netdev = format!("user,id={id}");
@@ -490,21 +492,33 @@ fn nic(a: &mut Args, net: &NetworkConfig, id: &str, socket: Option<&Path>) -> Re
             }
             netdev
         }
-        NetworkMode::VmnetShared | NetworkMode::VmnetBridged => {
-            let socket = socket.ok_or_else(|| {
-                Error::InvalidConfig(if cfg!(target_os = "macos") {
-                    "The socket_vmnet socket was not found.".into()
-                } else {
-                    "Shared and Bridged networks are not available on Linux yet. Switch the \
-                     card to NAT in Settings → Network."
-                        .into()
-                })
-            })?;
-            format!(
+        NetworkMode::VmnetShared | NetworkMode::VmnetBridged => match host {
+            Some(HostNet::Socket(socket)) => format!(
                 "stream,id={id},server=off,addr.type=unix,addr.path={}",
                 escape_opt(&socket.to_string_lossy())
-            )
-        }
+            ),
+            // QEMU runs a helper path with a space in it through `/bin/sh -c`.
+            Some(HostNet::Bridge { helper, .. })
+                if helper.to_string_lossy().contains(char::is_whitespace) =>
+            {
+                return Err(Error::InvalidConfig(format!(
+                    "The bridge helper's path has a space in it ({}).",
+                    helper.display()
+                )))
+            }
+            Some(HostNet::Bridge { bridge, helper }) => format!(
+                "bridge,id={id},br={},helper={}",
+                escape_opt(bridge),
+                escape_opt(&helper.to_string_lossy())
+            ),
+            None => {
+                return Err(Error::InvalidConfig(if cfg!(target_os = "macos") {
+                    "The socket_vmnet socket was not found.".into()
+                } else {
+                    "The card's network is not set up. Turn it on in Preferences → Network.".into()
+                }))
+            }
+        },
     };
     a.opt("-netdev", netdev);
     a.opt(
@@ -607,6 +621,7 @@ pub(crate) mod tests {
     use crate::config::preset;
     use crate::host::Accel;
     use crate::{Arch, OsKind};
+    use std::path::PathBuf;
 
     /// The preset as the wizard offers it on a host with [`firmware`].
     pub(crate) fn vm(arch: Arch, os: OsKind) -> VmConfig {
@@ -661,7 +676,7 @@ pub(crate) mod tests {
                 vnc: 5901,
                 websocket: 5701,
             }),
-            vmnet_sockets: &[],
+            host_nets: &[],
         }
     }
 
@@ -1042,9 +1057,11 @@ pub(crate) mod tests {
             host_port: 2222,
             guest_port: 22,
         }];
-        let sockets = [Some(PathBuf::from("/opt/homebrew/var/run/socket_vmnet"))];
+        let sockets = [Some(HostNet::Socket(PathBuf::from(
+            "/opt/homebrew/var/run/socket_vmnet",
+        )))];
         let mut c = ctx(Accel::Hvf);
-        c.vmnet_sockets = &sockets;
+        c.host_nets = &sockets;
         let args = build_args(&v, &c).unwrap();
         assert_eq!(
             value(&args, "-netdev"),
@@ -1087,11 +1104,11 @@ pub(crate) mod tests {
         ];
         let sockets = [
             None,
-            Some(PathBuf::from("/var/run/b.sock")),
-            Some(PathBuf::from("/var/run/s.sock")),
+            Some(HostNet::Socket(PathBuf::from("/var/run/b.sock"))),
+            Some(HostNet::Socket(PathBuf::from("/var/run/s.sock"))),
         ];
         let mut c = ctx(Accel::Hvf);
-        c.vmnet_sockets = &sockets;
+        c.host_nets = &sockets;
         let args = build_args(&v, &c).unwrap();
         assert_eq!(
             all(&args, "-netdev"),
@@ -1114,8 +1131,81 @@ pub(crate) mod tests {
             ]
         );
         // A vmnet card without its socket can't start.
-        let short = [None, Some(PathBuf::from("/var/run/b.sock"))];
-        c.vmnet_sockets = &short;
+        let short = [
+            None,
+            Some(HostNet::Socket(PathBuf::from("/var/run/b.sock"))),
+        ];
+        c.host_nets = &short;
+        assert!(build_args(&v, &c).is_err());
+    }
+
+    /// Linux: NAT + Bridged + Shared on KVM, the bridged and shared cards joining Jellybean's
+    /// bridges through the helper.
+    #[test]
+    fn linux_cards_join_bridges_through_the_helper() {
+        use crate::config::NetworkConfig;
+        let mut v = vm(Arch::X86_64, OsKind::Linux);
+        v.display.vnc = false;
+        v.drives.clear();
+        let card = |mode, mac: &str| NetworkConfig {
+            mode,
+            mac: mac.into(),
+            bridge_interface: (mode == NetworkMode::VmnetBridged).then(|| "enp3s0".into()),
+            ..NetworkConfig::default()
+        };
+        v.networks = vec![
+            card(NetworkMode::User, "52:54:00:00:00:01"),
+            card(NetworkMode::VmnetBridged, "52:54:00:00:00:02"),
+            card(NetworkMode::VmnetShared, "52:54:00:00:00:03"),
+        ];
+        let helper = PathBuf::from("/usr/lib/qemu/qemu-bridge-helper");
+        let nets = [
+            None,
+            Some(HostNet::Bridge {
+                bridge: "jbbr-enp3s0".into(),
+                helper: helper.clone(),
+            }),
+            Some(HostNet::Bridge {
+                bridge: "jb-default".into(),
+                helper,
+            }),
+        ];
+        let mut c = ctx(Accel::Kvm);
+        c.host_nets = &nets;
+        let args = build_args(&v, &c).unwrap();
+        assert_eq!(
+            all(&args, "-netdev"),
+            [
+                "user,id=net0",
+                "bridge,id=net1,br=jbbr-enp3s0,helper=/usr/lib/qemu/qemu-bridge-helper",
+                "bridge,id=net2,br=jb-default,helper=/usr/lib/qemu/qemu-bridge-helper",
+            ]
+        );
+        assert!(all(&args, "-device")
+            .contains(&"virtio-net-pci,netdev=net1,mac=52:54:00:00:00:02".to_string()));
+        // A comma in a path can't add options.
+        let odd = [
+            None,
+            Some(HostNet::Bridge {
+                bridge: "jb-x".into(),
+                helper: "/opt/q,emu/helper".into(),
+            }),
+        ];
+        c.host_nets = &odd;
+        v.networks.truncate(2);
+        let args = build_args(&v, &c).unwrap();
+        assert_eq!(
+            all(&args, "-netdev")[1],
+            "bridge,id=net1,br=jb-x,helper=/opt/q,,emu/helper"
+        );
+        let spaced = [
+            None,
+            Some(HostNet::Bridge {
+                bridge: "jb-x".into(),
+                helper: "/opt/my qemu/helper".into(),
+            }),
+        ];
+        c.host_nets = &spaced;
         assert!(build_args(&v, &c).is_err());
     }
 
