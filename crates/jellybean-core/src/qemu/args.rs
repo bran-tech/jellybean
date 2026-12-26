@@ -12,7 +12,7 @@ use crate::config::{
     Drive, DriveInterface, DriveKind, Firmware, NetworkConfig, NetworkMode, Protocol,
     DEFAULT_KEYBOARD_LAYOUT,
 };
-use crate::host::{FirmwareInfo, FirmwareRole};
+use crate::host::{Accel, FirmwareInfo, FirmwareRole};
 use crate::library::EFI_VARS_FILE;
 use crate::runner::ConsolePorts;
 use crate::{Arch, Error, Result, VmConfig};
@@ -56,7 +56,7 @@ pub fn build_args(vm: &VmConfig, ctx: &LaunchContext) -> Result<Vec<String>> {
         Arch::X86_64 => x86_64_machine(&mut a, vm, ctx)?,
         Arch::Aarch64 => aarch64_machine(&mut a, vm, ctx)?,
     }
-    tpm(&mut a, vm);
+    tpm(&mut a, vm, ctx.accel.accel);
     let mut buses = Buses::new(vm);
     drives(&mut a, vm, &mut buses)?;
     display(&mut a, vm, ctx, &mut buses);
@@ -195,8 +195,9 @@ fn aarch64_machine(a: &mut Args, vm: &VmConfig, ctx: &LaunchContext) -> Result<(
 /// the supervisor). x86 gets the ISA `tpm-tis`; the ARM `virt` board the sysbus
 /// `tpm-tis-device` without its PPI memory region: that region is not aligned to the
 /// 16 KiB pages of Apple silicon, and hvf refuses to map it (HV_BAD_ARGUMENT). PPI is
-/// an ACPI interface edk2 on ARM does not use.
-fn tpm(a: &mut Args, vm: &VmConfig) {
+/// an ACPI interface edk2 on ARM does not use. Only hvf gets `ppi=off`: older QEMU builds
+/// (e.g. Ubuntu's 10.2) have no such property on `tpm-tis-device` and refuse it.
+fn tpm(a: &mut Args, vm: &VmConfig, accel: Accel) {
     if !vm.system.tpm {
         return;
     }
@@ -207,7 +208,8 @@ fn tpm(a: &mut Args, vm: &VmConfig) {
     a.opt("-tpmdev", "emulator,id=tpm0,chardev=chrtpm");
     let device = match vm.arch {
         Arch::X86_64 => "tpm-tis",
-        Arch::Aarch64 => "tpm-tis-device,ppi=off",
+        Arch::Aarch64 if accel == Accel::Hvf => "tpm-tis-device,ppi=off",
+        Arch::Aarch64 => "tpm-tis-device",
     };
     a.opt("-device", format!("{device},tpmdev=tpm0"));
 }
@@ -1243,6 +1245,10 @@ pub(crate) mod tests {
         v.system.tpm = true;
         let args = build_args(&v, &ctx(Accel::Hvf)).unwrap();
         assert!(all(&args, "-device").contains(&"tpm-tis-device,ppi=off,tpmdev=tpm0".into()));
+        for accel in [Accel::Tcg, Accel::Kvm] {
+            let args = build_args(&v, &ctx(accel)).unwrap();
+            assert!(all(&args, "-device").contains(&"tpm-tis-device,tpmdev=tpm0".into()));
+        }
     }
 
     #[test]

@@ -464,6 +464,7 @@ mod tests {
             bundled: None,
             path_env: None,
             fallbacks: vec![],
+            firmware_descriptor_dirs: vec![],
         };
         let dir = tempfile::tempdir().unwrap();
         let mut host = HostInfo::detect(&search, dir.path());

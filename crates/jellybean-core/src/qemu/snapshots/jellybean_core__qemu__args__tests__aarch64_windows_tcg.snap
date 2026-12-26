@@ -43,7 +43,7 @@ socket,id=chrtpm,path=run/swtpm.sock
 -tpmdev
 emulator,id=tpm0,chardev=chrtpm
 -device
-tpm-tis-device,ppi=off,tpmdev=tpm0
+tpm-tis-device,tpmdev=tpm0
 -blockdev
 driver=qcow2,node-name=disk0,file.driver=file,file.filename=disks/disk0.qcow2
 -device

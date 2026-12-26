@@ -77,7 +77,7 @@ impl HostInfo {
             .find_map(|g| g.version);
         let version_supported = version.is_some_and(QemuVersion::is_supported);
 
-        let firmware = firmware_for(&binaries);
+        let firmware = firmware_for(&binaries, &search.firmware_descriptor_dirs);
         let qemu_found = binaries.any_system();
 
         let mut warnings = Vec::new();

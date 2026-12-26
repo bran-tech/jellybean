@@ -26,6 +26,9 @@ pub struct SearchPaths {
     pub path_env: Option<OsString>,
     /// Well-known install locations searched last.
     pub fallbacks: Vec<PathBuf>,
+    /// System-wide QEMU firmware descriptor directories, searched after the QEMU
+    /// installation's own (see [`firmware_for`](super::firmware::firmware_for)).
+    pub firmware_descriptor_dirs: Vec<PathBuf>,
 }
 
 impl SearchPaths {
@@ -36,6 +39,10 @@ impl SearchPaths {
             bundled,
             path_env: std::env::var_os("PATH"),
             fallbacks: default_fallbacks(),
+            firmware_descriptor_dirs: super::firmware::DESCRIPTOR_DIRS
+                .iter()
+                .map(PathBuf::from)
+                .collect(),
         }
     }
 
@@ -219,6 +226,7 @@ pub(crate) mod tests {
             bundled: Some(bundled.path().into()),
             path_env: Some(path.path().as_os_str().to_owned()),
             fallbacks: vec![fallback.path().into()],
+            ..Default::default()
         };
         assert_eq!(sp.find("qemu-img").unwrap().parent(), Some(user.path()));
         sp.user_override = None;

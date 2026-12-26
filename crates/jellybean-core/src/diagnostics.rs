@@ -149,6 +149,7 @@ mod tests {
             bundled: None,
             path_env: Some(empty.clone().into_os_string()),
             fallbacks: vec![],
+            firmware_descriptor_dirs: vec![],
         };
         let host = HostInfo::detect(&paths, tmp.path());
         let b = Bundle::create(
