@@ -13,7 +13,8 @@ unless noted.
 | TCG translation cache | QEMU default | `tb-size` 256 MiB–2 GiB made no difference |
 | x86 CPU under TCG ("Best available") | `qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+3dnowprefetch` | x86-64-v2, ~15 % faster boot than `max` |
 | x86 CPU under TCG for Windows presets | `max` | compatibility first |
-| CPU on the hypervisor | `host` | the Mac's own CPU |
+| ARM CPU under TCG (x86 Linux hosts) | `neoverse-n1` | `max` stalls in Ubuntu's edk2; see [Linux host](#linux-host-x86_64) |
+| CPU on the hypervisor | `host` | the host's own CPU (hvf on macOS, KVM on Linux) |
 | Disk cache | writeback (QEMU default) | ~2× faster writes than `cache=none`; flushes honoured |
 | Disk AIO | threads (QEMU default) | the only engine on macOS |
 | VirtIO disks | one `iothread` each | +65 % random reads, +43 % random writes |
@@ -58,6 +59,25 @@ What this means for the defaults:
 - `max` remains a choice ("Every feature (max)") for software that needs AVX and
   newer instructions. The Windows presets use it, for compatibility.
 - More cores barely shorten a boot (it is mostly serial), but they help a busy guest.
+
+## Linux host (x86_64)
+
+Host: **Intel Core i7-6700HQ (4 cores, 8 threads), Ubuntu 26.04.1 LTS, QEMU 10.2.1
+(Ubuntu package), firmware from the `ovmf` / `qemu-efi-aarch64` packages**. Single runs,
+from QEMU start to Alpine 3.25.1's `login:` prompt (the boot tests in
+`crates/jellybean-core/tests/boot_alpine.rs` and `m4_flow.rs`), 2 cores, 1 GiB, TCG.
+
+| Guest | `-cpu` | Login prompt |
+|---|---|---|
+| ARM (aarch64) | `max` | none within 120 s: stuck after the edk2 banner |
+| ARM | `max,pauth-impdef=on` | none within 110 s |
+| ARM | `max,sve=off,sme=off,pauth-impdef=on` | none within 120 s |
+| ARM | `cortex-a72` | < 90 s |
+| ARM | `neoverse-n1` (default) | 36–38 s |
+| x86_64 | `qemu64,+ssse3,…` (default) | 30 s |
+
+KVM numbers for x86 guests are still to come (the measuring user was not in the `kvm`
+group yet).
 
 ## Disk I/O
 

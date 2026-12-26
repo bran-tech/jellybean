@@ -53,7 +53,7 @@ fn wizard_config(arch: Arch, accel: AccelPref) -> VmConfig {
     config.name = format!("Linux {arch:?}");
     config.system.memory_mib = 1024;
     config.system.accel_pref = accel;
-    config.networks.clear();
+    // The preset's NAT card stays (no port forwards): clones must get new MACs.
     config
         .drives
         .iter_mut()

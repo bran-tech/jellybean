@@ -112,14 +112,23 @@ fn common(a: &mut Args, vm: &VmConfig) {
 /// emulates slowly; see `docs/performance.md`.
 pub const TCG_X86_CPU: &str = "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+3dnowprefetch";
 
+/// The CPU for emulated (TCG) ARM guests: an ARMv8.2 Neoverse N1 (LSE atomics, which
+/// Windows 11 needs). Under TCG on an x86 host, `max` never got past edk2's banner in
+/// 120 s with Ubuntu's AAVMF (also with `pauth-impdef=on`, SVE and SME off), while
+/// `neoverse-n1` boots Alpine to its login prompt in about 36 s; see `docs/performance.md`.
+pub const TCG_ARM_CPU: &str = "neoverse-n1";
+
 /// The `-cpu` model. `host` (or empty) means "the best available": the host CPU on a
-/// hypervisor; under TCG [`TCG_X86_CPU`] for x86 guests and `max` for ARM ones.
-/// `max` asks for every feature: `host` on a hypervisor, `max` under TCG.
+/// hypervisor; under TCG [`TCG_X86_CPU`] for x86 guests and [`TCG_ARM_CPU`] for ARM ones.
+/// `max` asks for every feature: `host` on a hypervisor, `max` for x86 under TCG. On ARM
+/// `max` and `host` are one choice (the settings offer only "Best available"), so both
+/// give [`TCG_ARM_CPU`] under TCG.
 fn cpu_model(vm: &VmConfig, ctx: &LaunchContext) -> String {
     match vm.system.cpu_model.trim() {
         "" | "host" | "max" if ctx.accel.native => "host".to_owned(),
         "" | "host" if vm.arch == Arch::X86_64 => TCG_X86_CPU.to_owned(),
-        "" | "host" | "max" => "max".to_owned(),
+        "" | "host" | "max" if vm.arch == Arch::Aarch64 => TCG_ARM_CPU.to_owned(),
+        "max" => "max".to_owned(),
         other => other.to_owned(),
     }
 }
@@ -777,10 +786,17 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn aarch64_under_tcg_uses_max() {
-        let v = vm(Arch::Aarch64, OsKind::Windows);
+    fn aarch64_under_tcg_uses_neoverse_n1() {
+        // The Windows preset asks for `max`; on ARM that is "best available" too.
+        let mut v = vm(Arch::Aarch64, OsKind::Windows);
+        for model in ["max", "host", ""] {
+            v.system.cpu_model = model.into();
+            let args = build_args(&v, &ctx(Accel::Tcg)).unwrap();
+            assert_eq!(value(&args, "-cpu"), TCG_ARM_CPU, "{model:?}");
+        }
+        v.system.cpu_model = "cortex-a72".into();
         let args = build_args(&v, &ctx(Accel::Tcg)).unwrap();
-        assert_eq!(value(&args, "-cpu"), "max");
+        assert_eq!(value(&args, "-cpu"), "cortex-a72");
     }
 
     #[test]

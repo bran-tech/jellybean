@@ -9,5 +9,5 @@ pub mod args;
 pub use accel::{pick_accel, pick_accel_with_note, AccelChoice};
 pub use args::{
     build_args, device_id, image_format, LaunchContext, PIDFILE, QMP_SOCKET, SERIAL_LOG,
-    SERIAL_SOCKET, TCG_X86_CPU,
+    SERIAL_SOCKET, TCG_ARM_CPU, TCG_X86_CPU,
 };

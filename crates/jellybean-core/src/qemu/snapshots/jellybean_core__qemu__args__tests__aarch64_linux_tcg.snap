@@ -27,7 +27,7 @@ tcg,thread=multi
 -machine
 virt,highmem=on
 -cpu
-max
+neoverse-n1
 -drive
 if=pflash,unit=0,format=raw,readonly=on,file=/qemu/share/edk2-aarch64-code.fd
 -drive

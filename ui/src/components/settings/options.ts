@@ -140,9 +140,10 @@ export function machineOptions(arch: Arch, current: string): Option[] {
 }
 
 /**
- * QEMU CPU models offered per architecture. `host` means the best available: the Mac's
+ * QEMU CPU models offered per architecture. `host` means the best available: the host's
  * own CPU under the hypervisor; under emulation a lean x86-64-v2 model for x86 guests
- * (faster than `max`) and every feature for ARM ones. `max` asks for every feature.
+ * (faster than `max`) and a Neoverse N1 for ARM ones (`max` stalls ARM firmware under
+ * emulation). `max` asks for every feature on x86.
  */
 export function cpuOptions(arch: Arch, current: string): Option[] {
   const base =
