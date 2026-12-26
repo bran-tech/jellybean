@@ -1329,12 +1329,12 @@ pub(crate) mod tests {
         assert_eq!(pci(&empty), pci(&full));
     }
 
-    /// Golden command lines for every preset, native and emulated.
+    /// Golden command lines for every preset, native (hvf on macOS, kvm on Linux) and emulated.
     #[test]
     fn presets_golden() {
         for arch in Arch::ALL {
             for os in [OsKind::Linux, OsKind::Windows, OsKind::Other] {
-                for accel in [Accel::Hvf, Accel::Tcg] {
+                for accel in [Accel::Hvf, Accel::Kvm, Accel::Tcg] {
                     let args = build_args(&vm(arch, os), &ctx(accel)).unwrap();
                     let name = format!("{arch:?}_{os:?}_{}", accel.qemu_name()).to_lowercase();
                     insta::assert_snapshot!(name, args.join("\n"));

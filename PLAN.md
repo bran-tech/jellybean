@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M11** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M11.2.5 |
+| Last completed subtask | M11.3.1 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -964,7 +964,7 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
   distro family (from `ID` / `ID_LIKE`: apt, dnf, pacman). No Homebrew text on Linux. Vitest.
 
 ### M11.3 Engine on KVM
-- [ ] **M11.3.1** Argument builder audit
+- [x] **M11.3.1** Argument builder audit
   Every hvf-specific choice (highmem trimming, GIC, page-size workaround, `-cpu host`) depends on
   the accelerator, not on the OS. Golden command lines for x86_64 on KVM (q35, `-cpu host`,
   `-accel kvm`) and aarch64 on TCG on an x86 host.
@@ -1317,3 +1317,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.2.3 · KvmStatus (ready / no_permission / not_loaded / no_cpu_support / unusable): /dev/kvm must open read-write, vmx/svm flags tell a missing module from a CPU without virtualisation; kvm only offered when ready; HostInfo.kvm (Linux) + a warning with the fix; pick_accel_with_note puts the note in the "emulated" reason (start, preview, adopted VMs); bindings + UI fixtures. qemu_accepts_args passes on this host (x86 under TCG: user not in the kvm group)
 2026-12-26 · M11.2.4 · host::os: os_description (os-release PRETTY_NAME + kernel on Linux; sw_vers moved here from src-tauri for macOS) and cpu_model (/proc/cpuinfo; sysctl on macOS); HostInfo.os_description/cpu_model, shown on Host info and in diagnostics (CPU line); virtualisation flags already covered by KvmStatus; tests + fixtures
 2026-12-26 · M11.2.5 · LinuxFamily (debian/fedora/arch from os-release ID/ID_LIKE) → HostInfo.linux_family and the QEMU install hint; setup checklist: apt/dnf/pacman commands for QEMU, firmware and swtpm, an optional KVM row (no access → usermod -aG kvm, not loaded → modprobe kvm_intel/kvm_amd, off in firmware), "run in a terminal" hint; Host info swtpm hint and Preferences → QEMU search text per OS; vitest
+2026-12-26 · M11.3.1 · arg builder audit: every hvf-specific choice is keyed on the accelerator (`-cpu host` when native, `ppi=off` only for hvf since M11.2.2; highmem stays: ARM guests are TCG on x86 hosts); golden command lines for every preset on kvm (q35, -cpu host, -accel kvm); ARM-on-x86 TCG = the existing *_tcg goldens
