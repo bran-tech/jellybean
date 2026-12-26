@@ -936,6 +936,8 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
 - [ ] **M11.1.3** Tests pass on Linux
   cargo test, vitest and Playwright WebKit (`npx playwright install-deps webkit`) pass.
   macOS-only tests are `cfg`-gated, not deleted; Linux gets its own versions where the behaviour differs.
+  NOTE: Rust, vitest, lint and typecheck pass on Linux; Playwright waits on
+  `sudo npx playwright install-deps webkit` (needs the user's password).
 - [ ] **M11.1.4** `npm run tauri dev` on Linux
   The main window opens on Wayland and on X11. Document any WebKitGTK workaround needed
   (e.g. `WEBKIT_DISABLE_DMABUF_RENDERER=1` for a blank window) in Troubleshooting.
@@ -1318,3 +1320,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.2.4 · host::os: os_description (os-release PRETTY_NAME + kernel on Linux; sw_vers moved here from src-tauri for macOS) and cpu_model (/proc/cpuinfo; sysctl on macOS); HostInfo.os_description/cpu_model, shown on Host info and in diagnostics (CPU line); virtualisation flags already covered by KvmStatus; tests + fixtures
 2026-12-26 · M11.2.5 · LinuxFamily (debian/fedora/arch from os-release ID/ID_LIKE) → HostInfo.linux_family and the QEMU install hint; setup checklist: apt/dnf/pacman commands for QEMU, firmware and swtpm, an optional KVM row (no access → usermod -aG kvm, not loaded → modprobe kvm_intel/kvm_amd, off in firmware), "run in a terminal" hint; Host info swtpm hint and Preferences → QEMU search text per OS; vitest
 2026-12-26 · M11.3.1 · arg builder audit: every hvf-specific choice is keyed on the accelerator (`-cpu host` when native, `ppi=off` only for hvf since M11.2.2; highmem stays: ARM guests are TCG on x86 hosts); golden command lines for every preset on kvm (q35, -cpu host, -accel kvm); ARM-on-x86 TCG = the existing *_tcg goldens
+2026-12-26 · M11.1.3 (part) · flaky detects_version_by_running_the_binary under `cargo test --workspace` on Linux: ETXTBSY (a just-written fake exe still open in another thread's fork) → run_capture retries ExecutableFileBusy for up to ~0.5 s; Playwright still needs system deps

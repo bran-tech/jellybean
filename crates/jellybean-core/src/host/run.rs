@@ -8,8 +8,21 @@ use crate::{Error, Result};
 
 /// Runs `program args…`, returning stdout. A non-zero exit becomes [`Error::Qemu`]
 /// including stderr; a failure to spawn becomes [`Error::Io`].
+///
+/// On Linux, exec fails with `ETXTBSY` while another thread's fork still holds a write
+/// handle to a program that was just written (e.g. a freshly copied helper): that is
+/// retried for up to ~0.5 s.
 pub fn run_capture<S: AsRef<OsStr>>(program: &Path, args: &[S]) -> Result<String> {
-    let out = Command::new(program).args(args).output()?;
+    let mut tries = 0;
+    let out = loop {
+        match Command::new(program).args(args).output() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 25 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            other => break other?,
+        }
+    };
     if !out.status.success() {
         let shown: Vec<_> = args.iter().map(|a| a.as_ref().to_string_lossy()).collect();
         return Err(Error::Qemu(format!(
