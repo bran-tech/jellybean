@@ -7,6 +7,7 @@ pub mod info;
 pub mod interfaces;
 pub mod keymap;
 mod keysym_names;
+pub mod links;
 pub mod os;
 pub mod resources;
 pub(crate) mod run;

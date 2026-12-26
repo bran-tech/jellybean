@@ -69,8 +69,8 @@
       homebrew_version: '1.2.2',
       brew: '/opt/homebrew/bin/brew',
       interfaces: [
-        { device: 'en0', name: 'Wi-Fi', ipv4: '192.168.1.20', bridgeable: true },
-        { device: 'en3', name: 'Ethernet', ipv4: null, bridgeable: false },
+        { device: 'en0', name: 'Wi-Fi', ipv4: '192.168.1.20', bridgeable: true, note: null },
+        { device: 'en3', name: 'Ethernet', ipv4: null, bridgeable: false, note: 'not connected' },
       ],
     }),
     get_preferences: () => clone(state.prefs),

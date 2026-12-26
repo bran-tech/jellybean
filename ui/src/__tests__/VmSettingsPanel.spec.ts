@@ -619,8 +619,8 @@ describe('settings panel', () => {
       homebrew_version: '1.2.2',
       brew: '/opt/homebrew/bin/brew',
       interfaces: [
-        { device: 'en0', name: 'Wi-Fi', ipv4: '10.0.0.2', bridgeable: true },
-        { device: 'en3', name: 'Ethernet', ipv4: null, bridgeable: false },
+        { device: 'en0', name: 'Wi-Fi', ipv4: '10.0.0.2', bridgeable: true, note: null },
+        { device: 'en3', name: 'Ethernet', ipv4: null, bridgeable: false, note: 'not connected' },
       ],
     })
     commands.vmnetStatus.mockResolvedValue(status(false))

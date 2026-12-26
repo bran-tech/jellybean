@@ -105,6 +105,10 @@ export function sharedDetail(spec: SharedNetworkSpec): string {
   return subnet ? `${subnet}, DHCP up to ${spec.dhcp_end}` : ''
 }
 
+function capitalise(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
 function interfaceTitle(i: HostInterface_Serialize): string {
   // Some port names carry the device already: "Ethernet Adapter (en3)".
   return i.name.includes(i.device) ? i.name : `${i.name} (${i.device})`
@@ -123,7 +127,7 @@ export function networkRows(status: VmnetStatus): NetworkRow[] {
         ? i.ipv4
           ? `The guest joins the network your Mac is on (${i.ipv4}).`
           : 'The guest joins this network.'
-        : 'Not connected.',
+        : `${capitalise(i.note ?? 'not connected')}.`,
       installed: !!d,
       running: !!d?.running,
       available: i.bridgeable || !!d,

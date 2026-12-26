@@ -712,8 +712,13 @@ export type HostInterface_Deserialize = {
 	name: string,
 	/**  Its IPv4 address now, if it has one. */
 	ipv4?: string | null,
-	/**  vmnet can bridge to it now (it is in vmnet's shared-interface list). */
+	/**
+	 *  It can be bridged now: in vmnet's shared-interface list on macOS; a wired port with a
+	 *  cable in on Linux.
+	 */
 	bridgeable: boolean,
+	/**  Why it can't be bridged (`not connected`, Wi‑Fi on Linux); `None` when it can. */
+	note?: string | null,
 };
 
 /**  A host interface that can be bridged to. */
@@ -724,8 +729,13 @@ export type HostInterface_Serialize = {
 	name: string,
 	/**  Its IPv4 address now, if it has one. */
 	ipv4: string | null,
-	/**  vmnet can bridge to it now (it is in vmnet's shared-interface list). */
+	/**
+	 *  It can be bridged now: in vmnet's shared-interface list on macOS; a wired port with a
+	 *  cable in on Linux.
+	 */
 	bridgeable: boolean,
+	/**  Why it can't be bridged (`not connected`, Wi‑Fi on Linux); `None` when it can. */
+	note: string | null,
 };
 
 /**  What the host can give to VMs. */

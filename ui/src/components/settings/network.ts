@@ -115,7 +115,7 @@ export function interfaceOptions(
 ): Option[] {
   const label = (i: HostInterface_Serialize) => {
     const name = i.name.includes(i.device) ? i.name : `${i.name} (${i.device})`
-    return i.bridgeable ? name : `${name} — not connected`
+    return i.bridgeable ? name : `${name} — ${i.note ?? 'not connected'}`
   }
   const out = interfaces.map((i) => ({ value: i.device, label: label(i) }))
   if (current && !out.some((o) => o.value === current))

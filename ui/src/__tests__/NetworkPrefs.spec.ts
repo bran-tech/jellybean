@@ -31,8 +31,14 @@ vi.mock('../platform', async (original) => ({
 
 enableAutoUnmount(afterEach)
 
-const wifi = { device: 'en0', name: 'Wi-Fi', ipv4: '10.1.1.120', bridgeable: true }
-const eth = { device: 'en3', name: 'Ethernet Adapter (en3)', ipv4: null, bridgeable: false }
+const wifi = { device: 'en0', name: 'Wi-Fi', ipv4: '10.1.1.120', bridgeable: true, note: null }
+const eth = {
+  device: 'en3',
+  name: 'Ethernet Adapter (en3)',
+  ipv4: null,
+  bridgeable: false,
+  note: 'not connected',
+}
 
 function status(over: Partial<VmnetServiceStatus_Serialize> = {}): VmnetServiceStatus_Serialize {
   return {

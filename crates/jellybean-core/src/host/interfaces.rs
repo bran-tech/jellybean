@@ -1,11 +1,13 @@
 //! The Mac's network interfaces a vmnet "bridged" network can join, with the names System
 //! Settings shows (Wi‑Fi, Ethernet, Thunderbolt…). See `docs/decisions/vmnet-service.md`.
 
+#[cfg(not(target_os = "linux"))]
 use std::path::Path;
 
 use serde::Serialize;
 use specta::Type;
 
+#[cfg(not(target_os = "linux"))]
 use super::run::run_capture;
 
 /// A host interface that can be bridged to.
@@ -17,8 +19,11 @@ pub struct HostInterface {
     pub name: String,
     /// Its IPv4 address now, if it has one.
     pub ipv4: Option<String>,
-    /// vmnet can bridge to it now (it is in vmnet's shared-interface list).
+    /// It can be bridged now: in vmnet's shared-interface list on macOS; a wired port with a
+    /// cable in on Linux.
     pub bridgeable: bool,
+    /// Why it can't be bridged (`not connected`, Wi‑Fi on Linux); `None` when it can.
+    pub note: Option<String>,
 }
 
 /// Device → hardware port name, from `networksetup -listallhardwareports`.
@@ -65,6 +70,7 @@ pub fn combine(
             name: name_of(d),
             ipv4: ipv4(d),
             bridgeable: true,
+            note: None,
         })
         .collect();
     for (dev, name) in ports {
@@ -79,13 +85,25 @@ pub fn combine(
                 name: name.clone(),
                 ipv4: None,
                 bridgeable: false,
+                note: Some(NOT_CONNECTED.to_owned()),
             });
         }
     }
     out
 }
 
-/// The interfaces to offer for bridged networking, best first. Empty off macOS.
+const NOT_CONNECTED: &str = "not connected";
+
+/// The interfaces to offer for bridged networking, best first: vmnet's on macOS, wired
+/// ports on Linux ([`super::links`]).
+#[cfg(target_os = "linux")]
+pub fn detect() -> Vec<HostInterface> {
+    super::links::detect()
+}
+
+/// The interfaces to offer for bridged networking, best first: vmnet's on macOS, wired
+/// ports on Linux ([`super::links`]).
+#[cfg(not(target_os = "linux"))]
 pub fn detect() -> Vec<HostInterface> {
     let ports = run_capture(
         Path::new("/usr/sbin/networksetup"),
@@ -190,6 +208,7 @@ VLAN Configurations\n===================\n";
                     name: "Wi-Fi".into(),
                     ipv4: Some("10.1.1.120".into()),
                     bridgeable: true,
+                    note: None,
                 },
                 // Not a hardware port macOS lists: named by its device.
                 HostInterface {
@@ -197,6 +216,7 @@ VLAN Configurations\n===================\n";
                     name: "en9".into(),
                     ipv4: None,
                     bridgeable: true,
+                    note: None,
                 },
                 // Not connected; Thunderbolt and bridge0 are left out.
                 HostInterface {
@@ -204,6 +224,7 @@ VLAN Configurations\n===================\n";
                     name: "Ethernet Adapter (en3)".into(),
                     ipv4: None,
                     bridgeable: false,
+                    note: Some("not connected".into()),
                 },
             ]
         );
@@ -215,6 +236,7 @@ VLAN Configurations\n===================\n";
     }
 
     /// The real list on this Mac: whatever it holds, every name is a valid interface name.
+    #[cfg(target_os = "macos")]
     #[test]
     fn real_detection_runs() {
         for i in detect() {

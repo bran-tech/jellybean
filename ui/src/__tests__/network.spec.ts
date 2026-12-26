@@ -89,8 +89,14 @@ describe('network options', () => {
 
   it('offers the interfaces to bridge to, keeping the current one', () => {
     const list = [
-      { device: 'en0', name: 'Wi-Fi', ipv4: '10.0.0.2', bridgeable: true },
-      { device: 'en3', name: 'Ethernet Adapter (en3)', ipv4: null, bridgeable: false },
+      { device: 'en0', name: 'Wi-Fi', ipv4: '10.0.0.2', bridgeable: true, note: null },
+      {
+        device: 'en3',
+        name: 'Ethernet Adapter (en3)',
+        ipv4: null,
+        bridgeable: false,
+        note: 'not connected',
+      },
     ]
     expect(interfaceOptions(list, 'en0')).toEqual([
       { value: 'en0', label: 'Wi-Fi (en0)' },
