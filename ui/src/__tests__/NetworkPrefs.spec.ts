@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import type { NetworkConfig_Serialize, VmnetServiceStatus_Serialize } from '../bindings'
+import type {
+  LinuxNetStatus_Serialize,
+  NetworkConfig_Serialize,
+  VmnetServiceStatus_Serialize,
+} from '../bindings'
 
 const m = vi.hoisted(() => ({
   vmnetStatus: vi.fn(),
@@ -79,7 +83,40 @@ const sharedDaemon = (spec: typeof LAB, running = true) => ({
   bridge: null,
   running,
 })
-const noSockets = { shared: [], bridged: [] }
+const noSockets = { shared: [], bridged: [], bridge_helper: null }
+
+/** Linux's part of the status: everything there, NetworkManager, no firewall. */
+function linuxStatus(over: Partial<LinuxNetStatus_Serialize> = {}): LinuxNetStatus_Serialize {
+  return {
+    flatpak: false,
+    pkexec: '/usr/bin/pkexec',
+    dnsmasq: '/usr/sbin/dnsmasq',
+    helper: '/usr/lib/qemu/qemu-bridge-helper',
+    helper_setuid: true,
+    stack: 'network_manager',
+    firewalls: { docker: false, firewalld: false, ufw: false },
+    allowed_bridges: [],
+    install_hint: null,
+    ...over,
+  }
+}
+
+const enp = {
+  device: 'enp3s0',
+  name: 'Ethernet (enp3s0)',
+  ipv4: '10.1.1.130',
+  bridgeable: true,
+  note: null,
+}
+
+/** A Linux host: no Homebrew, an Ethernet port. */
+const LINUX: Partial<VmnetServiceStatus_Serialize> = {
+  homebrew_binary: null,
+  homebrew_version: null,
+  brew: null,
+  interfaces: [enp],
+  linux: linuxStatus(),
+}
 
 const q = (sel: string) => document.querySelector(sel) as HTMLElement
 const toggle = (key: string) =>
@@ -260,11 +297,57 @@ describe('Preferences → Network', () => {
       expect(text).toContain(word)
   })
 
-  it('explains that vmnet needs macOS', async () => {
-    m.vmnetStatus.mockResolvedValue(status({ supported: false }))
+  it('explains that the Flatpak cannot set networks up', async () => {
+    m.vmnetStatus.mockResolvedValue(
+      status({ supported: false, linux: linuxStatus({ flatpak: true }) }),
+    )
     await mountPrefs()
-    expect(q('[data-test="vmnet-unsupported"]')).not.toBeNull()
+    expect(q('[data-test="vmnet-unsupported"]').textContent).toContain('Flatpak')
     expect(q('[data-test="vmnet-rows"]')).toBeNull()
+  })
+
+  it('on Linux shows what the host has, no socket_vmnet, and warns before bridging', async () => {
+    m.vmnetStatus.mockResolvedValue(
+      status({
+        ...LINUX,
+        linux: linuxStatus({
+          dnsmasq: null,
+          helper_setuid: false,
+          firewalls: { docker: true, firewalld: false, ufw: false },
+          install_hint: 'sudo apt install dnsmasq-base',
+        }),
+      }),
+    )
+    await mountPrefs()
+    expect(q('[data-test="vmnet-binary"]')).toBeNull()
+    expect(q('[data-test="linux-check-pkexec"]').textContent).toContain('Ready')
+    expect(q('[data-test="linux-check-dnsmasq"]').textContent).toContain('Missing')
+    expect(q('[data-test="linux-check-helper"]').textContent).toContain('Next Apply')
+    expect(q('[data-test="linux-check-stack"]').textContent).toContain('NetworkManager')
+    expect(q('[data-test="linux-check-firewall"]').textContent).toContain('Docker')
+    expect(q('[data-test="linux-install-hint"]').textContent).toContain(
+      'sudo apt install dnsmasq-base',
+    )
+    // Without dnsmasq no shared network can be added; bridging still works.
+    expect((q('[data-test="shared-add"]') as HTMLButtonElement).disabled).toBe(true)
+    const toggle = q('[data-test="vmnet-row-enp3s0"] [role="switch"]') as HTMLButtonElement
+    expect(toggle.disabled).toBe(false)
+    toggle.click()
+    await flushPromises()
+    expect(q('[data-test="vmnet-linux-apply-hint"]').textContent).toContain(
+      'enp3s0 loses its connection for a few seconds',
+    )
+    expect(q('[data-test="vmnet-row-enp3s0"]').textContent).toContain(
+      'the network this computer is on (10.1.1.130)',
+    )
+  })
+
+  it('on Linux without NetworkManager or networkd no port can be bridged', async () => {
+    m.vmnetStatus.mockResolvedValue(status({ ...LINUX, linux: linuxStatus({ stack: null }) }))
+    await mountPrefs()
+    const row = q('[data-test="vmnet-row-enp3s0"]')
+    expect(row.textContent).toContain('Needs NetworkManager or systemd-networkd')
+    expect((row.querySelector('[role="switch"]') as HTMLButtonElement).disabled).toBe(true)
   })
 })
 
@@ -307,18 +390,58 @@ describe('setting networks up before a start', () => {
     ])
   })
 
-  it('off macOS never asks: the start itself explains', async () => {
+  it('in the Flatpak never asks: the start itself explains', async () => {
     platform.mac = false
     try {
+      m.vmnetSockets.mockResolvedValue(noSockets)
+      m.vmnetStatus.mockResolvedValue(
+        status({ supported: false, linux: linuxStatus({ flatpak: true }) }),
+      )
       mount(NetworkSetupDialog, { attachTo: document.body })
       const go = useNetworkStore().ensureFor('Debian', [card('vmnet_shared')])
       await flushPromises()
       expect(q('[data-test="network-setup"]')).toBeNull()
       expect(await go).toBe(true)
-      expect(m.vmnetSockets).not.toHaveBeenCalled()
     } finally {
       platform.mac = true
     }
+  })
+
+  it('on Linux asks once through pkexec, noting a bridged port drops briefly', async () => {
+    platform.mac = false
+    try {
+      m.vmnetSockets.mockResolvedValue(noSockets)
+      m.vmnetStatus.mockResolvedValue(status(LINUX))
+      m.vmnetApply.mockResolvedValue({ cancelled: false, status: status(LINUX) })
+      mount(NetworkSetupDialog, { attachTo: document.body })
+      const go = useNetworkStore().ensureFor('Debian', [card('vmnet_bridged', 'enp3s0')])
+      await flushPromises()
+      const text = q('[data-test="network-setup"]').textContent!
+      expect(text).toContain('not set up on this computer')
+      expect(text).toContain("you're asked for your password once")
+      expect(text).toContain('loses its connection for a few seconds')
+      expect(text).not.toContain('socket_vmnet')
+      ;(q('[data-test="network-setup-confirm"]') as HTMLElement).click()
+      await flushPromises()
+      expect(m.vmnetInstallBinary).not.toHaveBeenCalled()
+      expect(m.vmnetApply).toHaveBeenLastCalledWith({ shared: [], bridged: ['enp3s0'] })
+      expect(await go).toBe(true)
+    } finally {
+      platform.mac = true
+    }
+  })
+
+  it('on Linux refuses a Shared network without dnsmasq, naming the package', async () => {
+    m.vmnetStatus.mockResolvedValue(
+      status({
+        ...LINUX,
+        linux: linuxStatus({ dnsmasq: null, install_hint: 'sudo apt install dnsmasq-base' }),
+      }),
+    )
+    const store = useNetworkStore()
+    expect(await store.enable(['shared:default'])).toBe(false)
+    expect(store.error).toContain('sudo apt install dnsmasq-base')
+    expect(m.vmnetApply).not.toHaveBeenCalled()
   })
 
   it('asks, sets them up with one password, then lets the start go on', async () => {

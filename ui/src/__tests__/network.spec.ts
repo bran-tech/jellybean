@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { NetworkConfig_Serialize } from '../bindings'
 import {
   cardLabel,
@@ -8,6 +8,12 @@ import {
   networkHint,
   vmnetStatus,
 } from '../components/settings/network'
+
+const platform = vi.hoisted(() => ({ mac: true }))
+vi.mock('../platform', async (original) => ({
+  ...(await original<typeof import('../platform')>()),
+  isMac: () => platform.mac,
+}))
 
 const net = (over: Partial<NetworkConfig_Serialize>): NetworkConfig_Serialize => ({
   mode: 'user',
@@ -26,14 +32,33 @@ describe('network options', () => {
     ])
   })
 
-  it('offers only NAT elsewhere, keeping a vmnet mode a card already has', () => {
+  it('offers every mode on Linux too, with Linux wording', () => {
+    expect(networkOptions(true, undefined, false)).toEqual([
+      { value: 'user', label: 'NAT' },
+      { value: 'vmnet_shared', label: 'Shared' },
+      { value: 'vmnet_bridged', label: 'Bridged' },
+    ])
+    expect(networkHint('user', true, false)).toContain('through this computer')
+    expect(networkHint('vmnet_bridged', true, false)).toContain('wired network')
+    expect(networkHint('vmnet_shared', true, true)).toContain('your Mac can reach')
+  })
+
+  it('offers only NAT where they cannot be set up (Flatpak), keeping a mode a card has', () => {
     expect(networkOptions(false).map((x) => x.value)).toEqual(['user'])
     expect(networkOptions(false, 'vmnet_bridged')).toEqual([
       { value: 'user', label: 'NAT' },
-      { value: 'vmnet_bridged', label: 'Bridged — macOS only' },
+      { value: 'vmnet_bridged', label: 'Bridged — not available here' },
     ])
-    expect(networkHint('vmnet_shared', false)).toContain('not available on Linux yet')
-    expect(networkHint('user', false)).toContain('through this computer')
+    expect(networkHint('vmnet_shared', false)).toContain('from the Flatpak')
+  })
+
+  it('names Linux bridges like jellybean-core', () => {
+    const info = { shared: [], bridged: [], bridge_helper: null }
+    expect(vmnetStatus(net({ mode: 'vmnet_shared' }), info, false)?.socket).toBe('jb-default')
+    expect(
+      vmnetStatus(net({ mode: 'vmnet_bridged', bridge_interface: 'enx0050b6aabbcc' }), info, false)
+        ?.socket,
+    ).toBe('jbbr-50b6aabbcc')
   })
 
   it('labels a card in one line', () => {

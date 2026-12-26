@@ -31,6 +31,10 @@ const commands = vi.hoisted(() => ({
 }))
 const serialListen = vi.hoisted(() => vi.fn().mockResolvedValue(() => {}))
 vi.mock('../bindings', () => ({ commands, events: { vmSerial: { listen: serialListen } } }))
+vi.mock('../platform', async (original) => ({
+  ...(await original<typeof import('../platform')>()),
+  isMac: () => true,
+}))
 
 import VmHero from '../components/detail/VmHero.vue'
 import VmSpecGrid from '../components/detail/VmSpecGrid.vue'

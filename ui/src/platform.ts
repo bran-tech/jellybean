@@ -23,6 +23,16 @@ export function keyLabel(macKeys: string, mac: boolean = isMac()): string {
   return key ? [...parts, key].join('+') : parts.join('+')
 }
 
+/** How texts name the host: `your Mac` on macOS, `this computer` elsewhere. */
+export function hostName(mac: boolean = isMac()): string {
+  return mac ? 'your Mac' : 'this computer'
+}
+
+/** `this Mac` / `this computer`. */
+export function thisHost(mac: boolean = isMac()): string {
+  return mac ? 'this Mac' : 'this computer'
+}
+
 /** The system file manager's name, for "Show in …": Finder on macOS. */
 export function fileManagerName(mac: boolean = isMac()): string {
   return mac ? 'Finder' : 'File Manager'

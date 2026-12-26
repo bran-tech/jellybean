@@ -10,13 +10,21 @@
       <p class="setup__text">
         {{ setup.vmName }} uses
         {{ setup.needs.length === 1 ? 'a network that is' : 'networks that are' }}
-        not set up on this Mac yet:
+        not set up on {{ linux ? 'this computer' : 'this Mac' }} yet:
       </p>
       <ul class="setup__list">
         <li v-for="need in setup.needs" :key="need.key">{{ need.title }}</li>
       </ul>
       <p class="setup__hint">
-        <template v-if="needsBinary">
+        <template v-if="linux">
+          Jellybean sets {{ one ? 'it' : 'them' }} up now; you're asked for your password once.
+          {{ one ? 'It stays' : 'They stay' }} on (also after a restart) until you turn
+          {{ one ? 'it' : 'them' }} off in Preferences → Network.
+          <template v-if="bridges">
+            A bridged port loses its connection for a few seconds while it is set up.
+          </template>
+        </template>
+        <template v-else-if="needsBinary">
           Jellybean installs socket_vmnet with Homebrew, then macOS asks for your password once.
         </template>
         <template v-else>
@@ -60,6 +68,14 @@ export default defineComponent({
     /** Known to need the Homebrew install first (unknown until the status has loaded). */
     needsBinary(): boolean {
       return !!this.status && !this.binaryReady
+    },
+    /** Linux: host bridges through pkexec, no socket_vmnet install. */
+    linux(): boolean {
+      return !!this.status?.linux
+    },
+    /** A Bridged network is among those to set up. */
+    bridges(): boolean {
+      return !!this.setup?.needs.some((n) => !n.key.startsWith('shared:'))
     },
     one(): boolean {
       return this.setup?.needs.length === 1

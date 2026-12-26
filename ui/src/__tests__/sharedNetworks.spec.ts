@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { sharedOptions } from '../components/settings/network'
 import {
   defaultShared,
@@ -10,6 +10,12 @@ import {
   subnetText,
   validSharedName,
 } from '../sharedNetworks'
+
+const platform = vi.hoisted(() => ({ mac: true }))
+vi.mock('../platform', async (original) => ({
+  ...(await original<typeof import('../platform')>()),
+  isMac: () => platform.mac,
+}))
 
 const net = (name: string, gateway: string, mask: string, dhcp_end: string) => ({
   name,

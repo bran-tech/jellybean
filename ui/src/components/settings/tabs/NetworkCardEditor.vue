@@ -34,7 +34,7 @@
       />
     </div>
     <MSelect
-      v-if="mac && net.mode === 'vmnet_shared'"
+      v-if="supported && net.mode === 'vmnet_shared'"
       :model-value="net.shared_network || 'default'"
       label="Shared network"
       :options="sharedNetworks"
@@ -44,27 +44,40 @@
       @update:model-value="setShared"
     />
     <MSelect
-      v-else-if="mac && net.mode === 'vmnet_bridged' && interfaces.length"
+      v-else-if="supported && net.mode === 'vmnet_bridged' && interfaces.length"
       :model-value="net.bridge_interface ?? ''"
       label="Bridge to"
       :options="interfaces"
       :disabled="locked"
-      hint="The Mac network the guest joins. Only connected interfaces can be bridged."
+      :hint="
+        mac
+          ? 'The Mac network the guest joins. Only connected interfaces can be bridged.'
+          : 'The wired port the guest joins. Only connected Ethernet ports can be bridged.'
+      "
       data-test="set-bridge-interface"
       @update:model-value="setInterface"
     />
     <MTextInput
-      v-else-if="mac && net.mode === 'vmnet_bridged'"
+      v-else-if="supported && net.mode === 'vmnet_bridged'"
       :model-value="net.bridge_interface ?? ''"
       label="Bridge to interface"
-      placeholder="en0"
-      hint="The Mac interface to join, like en0 (Wi-Fi or Ethernet)."
+      :placeholder="mac ? 'en0' : 'enp3s0'"
+      :hint="
+        mac
+          ? 'The Mac interface to join, like en0 (Wi-Fi or Ethernet).'
+          : 'The wired port to join, like enp3s0 (Ethernet only).'
+      "
       :disabled="locked"
       :maxlength="15"
       data-test="set-bridge-interface"
       @update:model-value="setInterface"
     />
-    <p v-if="!mac && vmnet" class="network__issue" role="alert" data-test="vmnet-unsupported-card">
+    <p
+      v-if="!supported && vmnet"
+      class="network__issue"
+      role="alert"
+      data-test="vmnet-unsupported-card"
+    >
       {{ unsupported }} Switch this card to NAT to start the VM here.
     </p>
     <section
@@ -74,12 +87,18 @@
       data-test="vmnet-status"
     >
       <span v-if="vmnet.ready" class="tab__hint">
-        {{ vmnet.name }} is set up: the VM connects to <code>{{ vmnet.socket }}</code>.
+        <template v-if="mac">
+          {{ vmnet.name }} is set up: the VM connects to <code>{{ vmnet.socket }}</code>.
+        </template>
+        <template v-else>
+          {{ vmnet.name }} is set up: the VM joins the bridge <code>{{ vmnet.socket }}</code>.
+        </template>
       </span>
       <template v-else>
         <span class="tab__hint">
-          The {{ vmnet.name }} network isn't set up on this Mac yet, so the VM can't start with this
-          card. Jellybean sets it up for you; macOS asks for your password once.
+          The {{ vmnet.name }} network isn't set up on {{ mac ? 'this Mac' : 'this computer' }} yet,
+          so the VM can't start with this card. Jellybean sets it up for you;
+          {{ mac ? 'macOS asks' : "you're asked" }} for your password once.
         </span>
         <div class="network__setup">
           <MButton size="sm" :disabled="!!busy" data-test="vmnet-enable" @click="enableHere">
@@ -117,8 +136,9 @@
     <section v-if="net.mode === 'user'" class="tab__readonly">
       <h4 class="tab__label">Port forwarding</h4>
       <span class="tab__hint">
-        Reach a service in the guest from your Mac at <code>localhost:&lt;host port&gt;</code>.
-        Forwarded ports listen on this Mac only, never on your network.
+        Reach a service in the guest from {{ mac ? 'your Mac' : 'this computer' }} at
+        <code>localhost:&lt;host port&gt;</code>. Forwarded ports listen on
+        {{ mac ? 'this Mac' : 'this computer' }} only, never on your network.
       </span>
       <table v-if="net.port_forwards.length" class="forwards" data-test="forwards">
         <thead>
@@ -231,7 +251,7 @@ export default defineComponent({
   },
   data() {
     return {
-      /** Shared and Bridged (vmnet) exist on macOS only. */
+      /** Texts and the bridge's shape: socket_vmnet on macOS, a host bridge on Linux. */
       mac: isMac(),
       unsupported: VMNET_UNSUPPORTED,
       protocols: [
@@ -250,6 +270,10 @@ export default defineComponent({
       netNotice: 'notice',
       sharedNames: 'sharedNames',
     }),
+    /** Shared and Bridged can be set up here (everywhere but the Flatpak). */
+    supported(): boolean {
+      return this.mac || !this.hostInfo?.flatpak
+    },
     net(): NetworkConfig_Serialize | null {
       return this.draft?.networks[this.index] ?? null
     },
@@ -257,10 +281,10 @@ export default defineComponent({
       return this.net ? cardLabel(this.net) : ''
     },
     networkOptions(): Option[] {
-      return networkOptions(this.mac, this.net?.mode)
+      return networkOptions(this.supported, this.net?.mode)
     },
     modeHint(): string {
-      return this.net ? networkHint(this.net.mode, this.mac) : ''
+      return this.net ? networkHint(this.net.mode, this.supported) : ''
     },
     vmnet(): VmnetStatus | null {
       return this.net ? vmnetStatus(this.net, this.hostInfo?.vmnet ?? null) : null

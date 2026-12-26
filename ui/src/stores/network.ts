@@ -11,7 +11,7 @@ import {
 } from '../bindings'
 import { DEFAULT_SHARED, nextShared, sameShared, subnetText } from '../sharedNetworks'
 import { useVmsStore } from './vms'
-import { isMac } from '../platform'
+import { hostName } from '../platform'
 
 /** A network a VM's card needs: `shared:<name>` or a bridged interface (`en0`). */
 export interface NetworkNeed {
@@ -115,22 +115,27 @@ function interfaceTitle(i: HostInterface_Serialize): string {
 }
 
 /** The bridged rows to show: every interface offered or already bridged. */
-export function networkRows(status: VmnetStatus): NetworkRow[] {
+export function networkRows(status: VmnetStatus, mac: boolean = !status.linux): NetworkRow[] {
   const daemon = (iface: string) => status.daemons.find((d) => d.interface === iface)
+  // Linux bridges a port through NetworkManager or systemd-networkd; without one, none can be.
+  const noStack = !!status.linux && !status.linux.stack
   const rows: NetworkRow[] = []
   for (const i of status.interfaces) {
     const d = daemon(i.device)
+    const can = i.bridgeable && !noStack
     rows.push({
       key: i.device,
       title: `Bridged to ${interfaceTitle(i)}`,
-      detail: i.bridgeable
+      detail: can
         ? i.ipv4
-          ? `The guest joins the network your Mac is on (${i.ipv4}).`
+          ? `The guest joins the network ${hostName(mac)} is on (${i.ipv4}).`
           : 'The guest joins this network.'
-        : `${capitalise(i.note ?? 'not connected')}.`,
+        : i.bridgeable
+          ? 'Needs NetworkManager or systemd-networkd to manage this port.'
+          : `${capitalise(i.note ?? 'not connected')}.`,
       installed: !!d,
       running: !!d?.running,
-      available: i.bridgeable || !!d,
+      available: can || !!d,
     })
   }
   // A bridged network whose interface is gone (unplugged adapter): still listed, to turn off.
@@ -139,7 +144,7 @@ export function networkRows(status: VmnetStatus): NetworkRow[] {
       rows.push({
         key: d.interface,
         title: `Bridged to ${d.interface}`,
-        detail: 'This interface is not on your Mac right now.',
+        detail: `This interface is not on ${hostName(mac)} right now.`,
         installed: true,
         running: d.running,
         available: true,
@@ -170,9 +175,20 @@ export const useNetworkStore = defineStore('network', {
     /** Names of the installed shared networks. */
     sharedNames: (state): string[] =>
       state.status?.daemons.flatMap((d) => (d.shared ? [d.shared.name] : [])) ?? [],
-    /** socket_vmnet is available to install from (Homebrew) or already installed. */
-    binaryReady: (state): boolean =>
-      !!state.status && (!!state.status.homebrew_binary || !!state.status.installed_version),
+    /**
+     * Networks can be changed: macOS has socket_vmnet in Homebrew or installed; Linux has
+     * pkexec for the password prompt.
+     */
+    binaryReady: (state): boolean => {
+      const s = state.status
+      if (!s) return false
+      if (s.linux) return !!s.linux.pkexec
+      return !!s.homebrew_binary || !!s.installed_version
+    },
+    /** Linux: shared networks also need dnsmasq. */
+    sharedReady(state): boolean {
+      return this.binaryReady && (!state.status?.linux || !!state.status.linux.dnsmasq)
+    },
     rows: (state): NetworkRow[] => (state.status ? networkRows(state.status) : []),
   },
   actions: {
@@ -223,7 +239,18 @@ export const useNetworkStore = defineStore('network', {
     async enable(keys: string[]): Promise<boolean> {
       await this.load()
       if (!this.status) return false
-      if (!this.binaryReady) {
+      const linux = this.status.linux
+      if (linux) {
+        const hint = linux.install_hint ? ` Install it with: ${linux.install_hint}` : ''
+        if (!linux.pkexec) {
+          this.error = `pkexec is needed to ask for your password.${hint}`
+          return false
+        }
+        if (keys.some((k) => k.startsWith('shared:')) && !linux.dnsmasq) {
+          this.error = `dnsmasq is needed for Shared networks.${hint}`
+          return false
+        }
+      } else if (!this.binaryReady) {
         if (!this.status.brew) {
           this.error =
             'socket_vmnet is needed and comes from Homebrew. Install Homebrew (brew.sh) first.'
@@ -252,8 +279,7 @@ export const useNetworkStore = defineStore('network', {
      * whether to set it up now. Resolves to true when the VM can start.
      */
     async ensureFor(vmName: string, nets: NetworkConfig_Serialize[]): Promise<boolean> {
-      // Off macOS there is nothing to set up: the start explains why such a card can't run.
-      if (!isMac() || !nets.some((n) => needOf(n))) return true
+      if (!nets.some((n) => needOf(n))) return true
       let missing: NetworkNeed[]
       try {
         missing = missingNetworks(nets, await call(commands.vmnetSockets))
@@ -263,6 +289,8 @@ export const useNetworkStore = defineStore('network', {
       if (!missing.length) return true
       // Whether socket_vmnet must be installed first shows in the dialog.
       await this.load()
+      // Nothing can be set up here (the Flatpak): the start explains why the card can't run.
+      if (this.status && !this.status.supported) return true
       this.error = null
       this.notice = null
       settleSetup?.(false)

@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M12** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M12.2.4 |
+| Last completed subtask | M12.2.5 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -1082,7 +1082,7 @@ bridged one gets a LAN address another device can ping. After a host reboot the 
 - [x] **M12.2.2** Service plan (pure): systemd units, dnsmasq/nftables config, bridge.conf lines; argv only; tests.
 - [x] **M12.2.3** Status, apply (one pkexec prompt), uninstall; typed errors for a cancelled prompt.
 - [x] **M12.2.4** QEMU arguments for Shared/Bridged cards on Linux; golden tests and a real-QEMU test.
-- [ ] **M12.2.5** Preferences → Network and "No dead ends" (M10.3.6–7) on Linux.
+- [x] **M12.2.5** Preferences → Network and "No dead ends" (M10.3.6–7) on Linux.
 
 ### M12.3 Docs
 - [ ] **M12.3.1** README networking section, manual, architecture, CHANGELOG; remove the M12 🚧 markers.
@@ -1380,3 +1380,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M12.2.2 · host::linux_net (pure): shared unit (bridge jb-<name>, nft NAT table, ip_forward, dnsmasq in the foreground, Docker DOCKER-USER rules), dnsmasq conf, nft ruleset, bridged marker unit, networkd files and nmcli argv (port MAC kept), bridge.conf include + jellybean.conf, helper setuid via dpkg-statoverride root:kvm 4750; apply/uninstall script (removes unwanted units by their header, leaves an already bridged port alone); checks (names ≤12, wired ports only, bridge-name clashes, a stack for Bridged); goldens, `sh -n`, header read-back; units pass systemd-analyze verify (except dnsmasq not installed here); nft -c needs root (not run)
 2026-12-26 · M12.2.3 · linux_net::status (pkexec, dnsmasq, bridge helper + setuid, NetworkManager/networkd, Docker/firewalld/ufw, bridges allowed by bridge.conf incl. includes, per-distro install hint) → VmnetServiceStatus.linux; units → ManagedDaemon (running = systemctl is-active, new `bridge` field); vmnet_apply/vmnet_uninstall run the script through `pkexec /bin/sh -c` on Linux and wait for the units; PkexecOutcome: 126 dismissed → cancelled, 127 from pkexec → not authorised / no polkit agent, else the script's stderr; Flatpak, missing pkexec/dnsmasq refused before the prompt; tests with a fake pkexec
 2026-12-26 · M12.2.4 · HostNet (Socket on macOS, Bridge{bridge, helper} on Linux) replaces LaunchContext.vmnet_sockets (host_nets); `-netdev bridge,id=netN,br=…,helper=…` (helper paths with whitespace refused: QEMU would run them through sh); vmnet::detect on Linux lists Jellybean's units whose bridge exists and is allowed by bridge.conf, with the helper only when setuid root; endpoint_for explains a missing network or a helper that lost its setuid bit; preview shows the bridge it would use; goldens (NAT + Bridged + Shared on KVM); real-QEMU test (tests/bridge_helper_real.rs): Ubuntu QEMU 10.2.1 runs a stand-in helper with --br=jb-default --fd=…
+2026-12-26 · M12.2.5 · UI on Linux: Preferences → Network shows a "This computer" checklist (pkexec, dnsmasq, bridge helper setuid / next Apply, NetworkManager or networkd, Docker/firewalld/ufw) with the distro's install command, no socket_vmnet section, shared names ≤12 (and disabled without dnsmasq), wired ports bridgeable only with a stack, a warning that a newly bridged port drops its connection for a few seconds, Linux Remove all text; card editor offers NAT/Shared/Bridged everywhere but the Flatpak, "this computer" wording, bridge names jb-<name>/jbbr-<port>; start-time setup dialog runs on Linux (pkexec text, bridged warning), skipped in the Flatpak; enable() checks pkexec/dnsmasq and names the package; vitest for Linux, Flatpak and macOS wording

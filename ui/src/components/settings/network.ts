@@ -9,11 +9,11 @@ import type {
 import { DEFAULT_SHARED } from '../../sharedNetworks'
 import { sharedKey, sharedTitle } from '../../stores/network'
 import type { Option } from './options'
-import { isMac } from '../../platform'
+import { hostName, isMac, thisHost } from '../../platform'
 
-/** Why Shared and Bridged cards can't run off macOS (planned for Linux in M12). */
+/** Why Shared and Bridged cards can't run in the Flatpak (no host bridges from the sandbox). */
 export const VMNET_UNSUPPORTED =
-  'Shared and Bridged networks are not available on Linux yet. NAT with port forwards works.'
+  "Shared and Bridged networks can't be set up from the Flatpak. NAT with port forwards works."
 
 /** The most network cards a VM can have (`MAX_NETWORKS` in jellybean-core). */
 export const MAX_NETWORKS = 8
@@ -25,6 +25,11 @@ export const NETWORK_LABELS: Record<NetworkMode, string> = {
   vmnet_bridged: 'Bridged',
 }
 
+/** A mode's label on this platform: Shared is vmnet's on macOS, a host bridge on Linux. */
+export function networkLabel(mode: NetworkMode, mac: boolean = isMac()): string {
+  return !mac && mode === 'vmnet_shared' ? 'Shared' : NETWORK_LABELS[mode]
+}
+
 /** The card model a new card gets (`default_nic_model` in jellybean-core). */
 export function defaultNicModel(arch: Arch, os: OsKind): string {
   return arch === 'x86_64' && os !== 'linux' ? 'e1000e' : 'virtio-net-pci'
@@ -32,7 +37,7 @@ export function defaultNicModel(arch: Arch, os: OsKind): string {
 
 /** One card in a line, as the VM page lists it: `Bridged (en0)`, `NAT`. */
 export function cardLabel(net: NetworkConfig_Serialize): string {
-  const label = NETWORK_LABELS[net.mode]
+  const label = networkLabel(net.mode)
   if (net.mode === 'vmnet_bridged' && net.bridge_interface)
     return `${label} (${net.bridge_interface})`
   if (net.mode === 'vmnet_shared' && net.shared_network && net.shared_network !== DEFAULT_SHARED)
@@ -45,34 +50,45 @@ export function isVmnet(mode: NetworkMode): boolean {
 }
 
 /**
- * The modes to offer, in menu order. Off macOS only NAT, plus the card's `current` mode when
- * it is a vmnet one (a VM made on a Mac), marked as such.
+ * The modes to offer, in menu order. Where Shared and Bridged can't be set up (`supported`
+ * false: the Flatpak) only NAT, plus the card's `current` mode, marked as such.
  */
-export function networkOptions(mac: boolean = isMac(), current?: NetworkMode): Option[] {
-  const modes: NetworkMode[] = mac ? ['user', 'vmnet_shared', 'vmnet_bridged'] : ['user']
-  const out = modes.map((value) => ({ value, label: NETWORK_LABELS[value] }))
+export function networkOptions(
+  supported: boolean = true,
+  current?: NetworkMode,
+  mac: boolean = isMac(),
+): Option[] {
+  const modes: NetworkMode[] = supported ? ['user', 'vmnet_shared', 'vmnet_bridged'] : ['user']
+  const out = modes.map((value) => ({ value, label: networkLabel(value, mac) }))
   if (current && !modes.includes(current))
-    out.push({ value: current, label: `${NETWORK_LABELS[current]} — macOS only` })
+    out.push({ value: current, label: `${networkLabel(current, mac)} — not available here` })
   return out
 }
 
 /** What the guest gets in each mode (the hint under the select). */
-export function networkHint(mode: NetworkMode, mac: boolean = isMac()): string {
-  if (!mac && isVmnet(mode)) return VMNET_UNSUPPORTED
+export function networkHint(
+  mode: NetworkMode,
+  supported: boolean = true,
+  mac: boolean = isMac(),
+): string {
+  if (!supported && isVmnet(mode)) return VMNET_UNSUPPORTED
+  const host = hostName(mac)
   switch (mode) {
     case 'user':
-      return `The guest reaches the internet through ${mac ? 'your Mac' : 'this computer'}. Use port forwards to reach it.`
+      return `The guest reaches the internet through ${host}. Use port forwards to reach it.`
     case 'vmnet_shared':
-      return 'The guest gets its own address on a private network your Mac can reach (set up in Preferences → Network).'
+      return `The guest gets its own address on a private network ${host} can reach (set up in Preferences → Network).`
     case 'vmnet_bridged':
-      return 'The guest joins your Mac’s network like another computer and gets an address from your router.'
+      return mac
+        ? 'The guest joins your Mac’s network like another computer and gets an address from your router.'
+        : 'The guest joins this computer’s wired network like another computer and gets an address from your router.'
   }
 }
 
-/** Whether the network a vmnet card needs is set up on this Mac. */
+/** Whether the network a Shared or Bridged card needs is set up on this host. */
 export interface VmnetStatus {
   ready: boolean
-  /** The socket in use, or Jellybean's own where it will be. */
+  /** The socket in use, or Jellybean's own where it will be (macOS); the bridge (Linux). */
   socket: string
   /** `shared` or the interface: what Preferences → Network turns on. */
   key: string
@@ -84,13 +100,14 @@ export interface VmnetStatus {
 export function vmnetStatus(
   net: NetworkConfig_Serialize,
   info: VmnetInfo | null,
+  mac: boolean = isMac(),
 ): VmnetStatus | null {
   if (net.mode === 'vmnet_shared') {
     const name = net.shared_network || DEFAULT_SHARED
     const found = info?.shared.find((s) => s.name === name)
     return {
       ready: !!found,
-      socket: found?.socket ?? `/var/run/dev.jellybean.vmnet.shared.${name}`,
+      socket: mac ? (found?.socket ?? `/var/run/dev.jellybean.vmnet.shared.${name}`) : `jb-${name}`,
       key: sharedKey(name),
       name: sharedTitle(name),
     }
@@ -100,12 +117,19 @@ export function vmnetStatus(
     const found = info?.bridged.find((b) => b.interface === iface)
     return {
       ready: !!found,
-      socket: found?.socket ?? `/var/run/dev.jellybean.vmnet.bridged.${iface}`,
+      socket: mac
+        ? (found?.socket ?? `/var/run/dev.jellybean.vmnet.bridged.${iface}`)
+        : linuxBridgedBridge(iface),
       key: iface,
       name: `Bridged to ${iface}`,
     }
   }
   return null
+}
+
+/** `jbbr-<port>`, the port's last 10 characters (`bridged_bridge` in jellybean-core). */
+export function linuxBridgedBridge(port: string): string {
+  return `jbbr-${port.slice(-10)}`
 }
 
 /** The bridged-interface menu: what vmnet can bridge to, plus the card's current choice. */
@@ -119,7 +143,7 @@ export function interfaceOptions(
   }
   const out = interfaces.map((i) => ({ value: i.device, label: label(i) }))
   if (current && !out.some((o) => o.value === current))
-    out.push({ value: current, label: `${current} — not on this Mac now` })
+    out.push({ value: current, label: `${current} — not on ${thisHost(isMac())} now` })
   return out
 }
 
@@ -131,6 +155,7 @@ export function sharedOptions(installed: string[], current: string | null): Opti
     value: n,
     label: installed.includes(n) || n !== DEFAULT_SHARED ? n : `${n} — not set up yet`,
   }))
-  if (!names.includes(cur)) out.push({ value: cur, label: `${cur} — not set up on this Mac` })
+  if (!names.includes(cur))
+    out.push({ value: cur, label: `${cur} — not set up on ${thisHost(isMac())}` })
   return out
 }

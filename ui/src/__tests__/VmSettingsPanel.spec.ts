@@ -135,8 +135,71 @@ describe('settings panel', () => {
     platform.mac = true
   })
 
-  it('off macOS offers NAT only and explains a Bridged card from a Mac', async () => {
+  it('on Linux offers Shared and Bridged with wired ports, worded for this computer', async () => {
     platform.mac = false
+    const c = config()
+    c.networks[0] = {
+      ...c.networks[0]!,
+      mode: 'vmnet_bridged',
+      ...({ bridge_interface: 'enp3s0' } as object),
+    }
+    commands.listVms.mockResolvedValue([entry(c)])
+    commands.vmnetStatus.mockResolvedValue({
+      supported: true,
+      daemons: [],
+      installed_version: null,
+      homebrew_binary: null,
+      homebrew_version: null,
+      brew: null,
+      interfaces: [
+        {
+          device: 'enp3s0',
+          name: 'Ethernet (enp3s0)',
+          ipv4: '10.1.1.130',
+          bridgeable: true,
+          note: null,
+        },
+        {
+          device: 'wlp2s0',
+          name: 'Wi-Fi (wlp2s0)',
+          ipv4: null,
+          bridgeable: false,
+          note: "Wi-Fi can't be bridged on Linux; use Shared",
+        },
+      ],
+      linux: null,
+    })
+    await mountPanel()
+    await openTab('Network')
+    await flushPromises()
+    const modes = [...field('[data-test="set-net-mode"]').querySelectorAll('option')].map((o) =>
+      o.textContent!.trim(),
+    )
+    expect(modes).toEqual(['NAT', 'Shared', 'Bridged'])
+    const ports = [...field('[data-test="set-bridge-interface"]').querySelectorAll('option')].map(
+      (o) => o.textContent!.trim(),
+    )
+    expect(ports).toEqual([
+      'Ethernet (enp3s0)',
+      "Wi-Fi (wlp2s0) — Wi-Fi can't be bridged on Linux; use Shared",
+    ])
+    const setup = q('[data-test="vmnet-status"]').textContent!
+    expect(setup).toContain("isn't set up on this computer")
+    expect(setup).toContain("you're asked for your password")
+    expect(document.querySelector('[data-test="vmnet-unsupported-card"]')).toBeNull()
+  })
+
+  it('in the Flatpak offers NAT only and explains a Bridged card', async () => {
+    platform.mac = false
+    commands.hostInfo.mockResolvedValue({
+      resources: { cpu_count: 8, memory_mib: 16384 },
+      vmnet: { shared: [], bridged: [], bridge_helper: null },
+      swtpm: null,
+      kvm: null,
+      linux_family: null,
+      flatpak: true,
+      firmware: { share_dir: '/q', files: [] },
+    })
     const c = config()
     c.networks[0] = {
       ...c.networks[0]!,
@@ -145,14 +208,13 @@ describe('settings panel', () => {
     }
     commands.listVms.mockResolvedValue([entry(c)])
     await mountPanel()
+    await useVmsStore().loadHost()
     await openTab('Network')
     const modes = [...field('[data-test="set-net-mode"]').querySelectorAll('option')].map((o) =>
       o.textContent!.trim(),
     )
-    expect(modes).toEqual(['NAT', 'Bridged — macOS only'])
-    expect(q('[data-test="vmnet-unsupported-card"]').textContent).toContain(
-      'Switch this card to NAT',
-    )
+    expect(modes).toEqual(['NAT', 'Bridged — not available here'])
+    expect(q('[data-test="vmnet-unsupported-card"]').textContent).toContain('Flatpak')
     expect(document.querySelector('[data-test="vmnet-enable"]')).toBeNull()
     expect(document.querySelector('[data-test="set-bridge-interface"]')).toBeNull()
   })
