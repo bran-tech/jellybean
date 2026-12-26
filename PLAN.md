@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M11** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M11.6.2 |
+| Last completed subtask | M11.7.1 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -806,6 +806,7 @@ Goal: an installable app.
 - [~] **M9.3.1** Linux build
   AppImage/deb; KVM accel path tested on an x86 Linux host.
   BLOCKED: no x86 Linux host for KVM; no Linux toolchain here (Docker daemon off, no C cross-compiler: `cargo check --target x86_64-unknown-linux-gnu` stops at zstd-sys). Stretch goal, left for after v0.1.
+  NOTE: replaced by M11 (Linux host, 2026-12-26).
 - [~] **M9.3.2** Windows build
   MSI; WHPX accel path; named-pipe QMP instead of unix socket.
   BLOCKED: no Windows host (WHPX) or MSVC toolchain; named-pipe QMP would be new, untestable code. Stretch goal, left for after v0.1.
@@ -1037,7 +1038,7 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
   and the Flatpak as artifacts. Validate the config locally; never push (the user does).
 
 ### M11.7 Docs
-- [ ] **M11.7.1** README, manual, architecture, compat, CHANGELOG
+- [x] **M11.7.1** README, manual, architecture, compat, CHANGELOG
   README: Linux install and build. Manual: kvm group, NAT-only networking (`> 🚧 Planned for M12`
   on Shared/Bridged), Ctrl shortcuts. Architecture: a platform section. `docs/compat.md`: a Linux
   host column. Mark M9.3.1 as replaced by M11.
@@ -1357,3 +1358,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.6.2 · .deb: bundle.linux.deb Depends qemu-system-x86/arm, qemu-utils, ovmf, qemu-efi-aarch64, Recommends swtpm/swtpm-tools, Section admin; long description names hvf and KVM; release build inspected (7.1 MB)
 2026-12-26 · M11.6.3 (part) · packaging/flatpak: manifest (GNOME 49 runtime to confirm, libslirp 4.9.9, libtpms 0.10.3, swtpm 0.10.2, QEMU 11.2.0 x86_64+aarch64 with tools/slirp/vnc/virtfs/gnutls and install_blobs, then Jellybean built in the SDK with rust-stable + node22), .desktop (System;Emulator) and metainfo; HostInfo.flatpak (/.flatpak-info) → no install commands; .gitignore. Not built yet: flatpak/flatpak-builder not installed
 2026-12-26 · M11.6.4 (part) · .circleci/config.yml: ubuntu-2404 machine executor; check (apt deps + QEMU, rustup, node 22.12 orb, playwright --with-deps, scripts/check.sh), build-deb and build-flatpak (artifacts) after it; YAML parses, not validated by the CircleCI CLI
+2026-12-26 · M11.7.1 · README (macOS and Linux; Install on Linux with 🚧 until tried on a desktop; Playwright deps; .deb build; CI), manual (Linux paths, KVM row, NAT only with 🚧 M12, native vs emulated, Ctrl shortcuts, Linux troubleshooting incl. WEBKIT_DISABLE_DMABUF_RENDERER), architecture Platforms table, compat Linux host table, CHANGELOG Linux section, M9.3.1 marked replaced

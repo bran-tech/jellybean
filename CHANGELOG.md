@@ -4,6 +4,26 @@ All notable changes to Jellybean. Versions follow [Semantic Versioning](https://
 
 ## Unreleased
 
+### Linux
+
+- **Jellybean builds and runs its tests on Linux** (x86_64, Ubuntu 26.04 reference). x86_64
+  guests run natively with KVM, ARM guests are emulated. QEMU, firmware and swtpm come from the
+  distribution (or with the Flatpak).
+- **Host detection:** UEFI firmware through QEMU's firmware descriptors (Ubuntu's OVMF/AAVMF,
+  Secure Boot included); KVM counts only when `/dev/kvm` opens, and the setup checklist tells a
+  missing `kvm` group from an unloaded module or virtualisation turned off; install commands
+  for apt, dnf and pacman; the OS and CPU name on About this host and in diagnostics.
+- **Desktop:** Ctrl/Alt/Shift shortcut labels, Ctrl+B for the sidebar and F11 for full screen,
+  no macOS-only menu items; "Show in File Manager" selects the VM's folder; preferences in
+  `~/.config/Jellybean`, VMs in `~/.local/share/Jellybean/VMs`.
+- **Networking:** NAT with port forwards. Shared and Bridged (vmnet) are macOS-only for now and
+  say so instead of offering macOS setup.
+- **Packages:** a `.deb` that depends on the QEMU, firmware and swtpm packages; a Flatpak
+  manifest with its own QEMU and swtpm (`packaging/flatpak`); a CircleCI workflow that tests
+  and builds both.
+- Emulated ARM guests use `-cpu neoverse-n1` by default (`max` stalled in the firmware under TCG).
+- The serial terminal connects to VMs with long socket paths (also on macOS).
+
 ### Keyboard
 
 - **Keyboard layouts.** Settings → Display → Keyboard: **Keys typed** is *Physical keys* (by

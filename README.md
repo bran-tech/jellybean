@@ -1,12 +1,14 @@
 # Jellybean
 
-A desktop virtual machine manager for macOS, built on [QEMU](https://www.qemu.org/). It runs
-**ARM (AArch64)** and **x86_64** guests side by side. On Apple Silicon, ARM guests run at
-near-native speed on Apple's Hypervisor framework, and x86 guests run under emulation.
+A desktop virtual machine manager for macOS and Linux, built on [QEMU](https://www.qemu.org/).
+It runs **ARM (AArch64)** and **x86_64** guests side by side. Guests of your CPU's architecture
+run at near-native speed (Apple's Hypervisor framework on a Mac, KVM on a Linux PC); the others
+run under emulation.
 
 ![The Jellybean main window](docs/img/main-window.png)
 
-> **Status:** version 0.1.0, macOS only. See [`PLAN.md`](PLAN.md) for milestones.
+> **Status:** version 0.1.0 for macOS; Linux support is in progress (M11). See
+> [`PLAN.md`](PLAN.md) for milestones.
 
 **📖 [User manual](docs/manual.md)**: creating and running VMs, the console, networking, shared
 folders, snapshots, Windows, shortcuts, troubleshooting.
@@ -26,6 +28,10 @@ folders, snapshots, Windows, shortcuts, troubleshooting.
 - QEMU 8.2 or later: `brew install qemu`
 - Optional, for Windows 11: `brew install swtpm`
 
+On Linux (x86_64; Ubuntu 26.04 is the reference): WebKitGTK 4.1, QEMU 8.2 or later with its UEFI
+firmware (OVMF, AAVMF) and, for Windows 11, swtpm. The `.deb` pulls them all in. KVM needs your
+user in the `kvm` group.
+
 ## Install
 
 1. `brew install qemu`
@@ -39,6 +45,23 @@ folders, snapshots, Windows, shortcuts, troubleshooting.
 
 To uninstall, drag the app to the Trash. Your VMs are in
 `~/Library/Application Support/Jellybean/VMs`. Delete that folder too if you no longer need them.
+
+### Install on Linux
+
+> 🚧 Planned for M11: the packages build, but haven't been tried on a desktop yet.
+
+There is no download page yet. Build the `.deb` ([below](#building-on-linux)), then:
+
+```sh
+sudo apt install ./target/release/bundle/deb/Jellybean_0.1.0_amd64.deb
+sudo usermod -aG kvm $USER    # then log out and back in, for KVM
+```
+
+Start **Jellybean** from the applications menu. VMs go to `~/.local/share/Jellybean/VMs`. To
+uninstall: `sudo apt remove jellybean`.
+
+The Flatpak brings its own QEMU, firmware and swtpm. Build it with `flatpak-builder` (see the
+header of `packaging/flatpak/dev.jellybean.app.yml`).
 
 ## Build from source
 
@@ -54,9 +77,8 @@ scripts/build-dmg.sh  # release app + DMG in target/release/bundle/
 
 ### Building on Linux
 
-> 🚧 Planned for M11: Linux support is in progress; the app does not run on Linux yet.
-
-Prerequisites on Ubuntu 26.04 (other distributions: the same libraries under their names):
+Prerequisites on Ubuntu 26.04 (other distributions: the same libraries under their names), plus
+Rust and Node.js as above:
 
 ```sh
 # build
@@ -68,6 +90,9 @@ sudo usermod -aG kvm $USER
 ```
 
 `scripts/check.sh` stops early and names the missing package if the build libraries aren't there.
+Its Playwright step needs WebKit's libraries once: `sudo npx playwright install-deps webkit`.
+`npm run tauri build -- --bundles deb` builds the `.deb` in `target/release/bundle/deb/`. CI
+(`.circleci/config.yml`) runs `scripts/check.sh` and builds the `.deb` and the Flatpak.
 
 ### Signing (macOS)
 

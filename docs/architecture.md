@@ -103,6 +103,25 @@ The UI is in `ui/`, written in Vue 3 with the Options API, Pinia stores and Type
 - **Long operations** (clone, export, import, library move) run on background tasks and report
   through `OpProgress`.
 
+## Platforms
+
+macOS (Apple Silicon or Intel) and Linux (x86_64) share all code; the differences are small and
+sit behind `cfg!(target_os)` or `isMac()` in the UI:
+
+| | macOS | Linux |
+|---|---|---|
+| Native accelerator | `hvf` | `kvm`: counted only when `/dev/kvm` opens read-write (`host::accel::kvm_status`) |
+| QEMU search | `PATH`, `/opt/homebrew/bin`, `/usr/local/bin` | `PATH`, `/usr/bin`, `/usr/local/bin`; the Flatpak's `/app/bin` |
+| UEFI firmware | `edk2-*.fd` by name in `<prefix>/share/qemu` | the same, then QEMU's firmware descriptors (`host::firmware`; `/usr/share/qemu/firmware/*.json`) |
+| Install hints | `brew install …` | apt / dnf / pacman from `os-release` (`host::os::linux_family`); none in a Flatpak |
+| Networks | NAT, Shared and Bridged (socket_vmnet) | NAT only (Shared/Bridged: M12) |
+| Menus and keys | the app menu, ⌘ shortcuts | no macOS-only items, Ctrl/Alt/Shift labels, Ctrl+B, F11 (`menu::entries`, `platform.ts`) |
+| Show in Finder / File Manager | `open -R` | D-Bus `FileManager1.ShowItems`, falling back to `xdg-open` |
+| Packages | `.dmg` | `.deb` (depends on the distro's QEMU), Flatpak with its own QEMU (`packaging/flatpak`) |
+
+Emulated ARM guests use `-cpu neoverse-n1` on any host (`qemu::TCG_ARM_CPU`): `max` stalls edk2
+under TCG.
+
 ## Files
 
 - **App data:** `~/Library/Application Support/Jellybean/`, holding `preferences.toml` and the

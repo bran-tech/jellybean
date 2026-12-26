@@ -24,6 +24,17 @@ Install times include downloading packages from the distribution's mirrors over 
 VM's user-mode network. "Boot to login" is from QEMU start to the login prompt on the
 serial console.
 
+### Linux host
+
+Ubuntu 26.04.1 on an Intel Core i7-6700HQ, Ubuntu's QEMU 10.2.1, TCG (the test user was not in
+the `kvm` group yet; KVM runs are part of the M11 review). From the boot tests in
+`crates/jellybean-core/tests/`:
+
+| Guest | Arch | Accelerator | Status | Boot to login | Notes |
+|---|---|---|---|---|---|
+| Alpine 3.25.1 (virt ISO) | x86_64 | TCG | ✅ works | 30 s | create, clone (full and linked), boot; shared folders |
+| Alpine 3.25.1 (virt ISO) | ARM (aarch64) | TCG | ✅ works | 36–38 s | needs `-cpu neoverse-n1`: `max` stalls in edk2 ([performance.md](performance.md#linux-host-x86_64)) |
+
 ## Fixes made while testing
 
 - **Ejecting the installer ISO renamed the network card (ARM).** An ARM VM's CD drive

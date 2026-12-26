@@ -68,11 +68,16 @@ run for each item, a **Copy** button and **Check again**.
 
 **About this host** (bottom of the sidebar) shows:
 
-- **QEMU** — version and binary paths (searched in `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`).
+- **QEMU** — version and binary paths (searched in `PATH`, then `/opt/homebrew/bin` and
+  `/usr/local/bin` on macOS, `/usr/bin` and `/usr/local/bin` on Linux).
 - **ARM / x86_64 guests** — the accelerators available and whether each runs **Native** or
   **Emulated**.
-- **UEFI firmware** — the `edk2-*.fd` files. Missing Secure Boot files only mean no Secure Boot for
-  that architecture (Homebrew's QEMU has it for x86 only).
+- **UEFI firmware** — the `edk2-*.fd` files (on Linux the distribution's OVMF/AAVMF files, found
+  through QEMU's firmware descriptors in `/usr/share/qemu/firmware`). Missing Secure Boot files
+  only mean no Secure Boot for that architecture (Homebrew's QEMU has it for x86 only).
+- **KVM** (Linux) — whether you may use `/dev/kvm`. If not, the setup checklist shows the fix,
+  usually `sudo usermod -aG kvm $USER`, then log out and back in. Without KVM, VMs still run,
+  emulated.
 - **Optional tools** — `swtpm`, for Windows 11.
 - **Resources** — CPUs, memory, free disk space.
 
@@ -213,7 +218,7 @@ Each card is one network interface in the guest, in list order. New VMs get one 
 
 | Network | The guest gets | Setup |
 |---|---|---|
-| **NAT** | Internet and your Mac; nothing connects in except port forwards | None |
+| **NAT** | Internet and your computer; nothing connects in except port forwards | None |
 | **Shared (vmnet)** | Its own address on a private network your Mac can reach (`192.168.107.x` by default) | Once, in Preferences → Network |
 | **Bridged** | An address from your router, like any computer on your LAN | Once per interface, in Preferences → Network |
 
@@ -229,6 +234,9 @@ Forwards listen on `127.0.0.1` only. If a host port is taken, the VM won't start
 names the port (`lsof -nP -iTCP:2222` shows who has it).
 
 ### Shared and Bridged networks
+
+> 🚧 Planned for M12 on Linux: there, only NAT works for now. A card from a Mac that uses Shared
+> or Bridged says so in Settings → Network; switch it to NAT.
 
 ![Preferences → Network: socket_vmnet, a shared network and a bridged interface](img/prefs-network.png)
 
@@ -326,7 +334,8 @@ Emulated x86 Windows works but takes hours to install; prefer ARM.
 ## Native vs emulated
 
 On Apple Silicon, **ARM guests run natively** (near the Mac's speed) and **x86_64 guests are
-emulated** (several times slower; desktops feel sluggish). Prefer the ARM version of Linux, BSD or
+emulated** (several times slower; desktops feel sluggish). On an x86_64 Linux PC it's the other
+way round: x86_64 guests run natively with **KVM**, ARM guests are emulated. Prefer the ARM version of Linux, BSD or
 Windows; use x86 for x86-only software and old systems. More emulated cores help parallel work, not
 single tasks like booting.
 
@@ -346,7 +355,8 @@ Numbers: [performance.md](performance.md). Tested guests: [compat.md](compat.md)
 
 ## Keyboard shortcuts
 
-Also in the app: **Help → Keyboard Shortcuts** (⌘/).
+Also in the app: **Help → Keyboard Shortcuts** (⌘/). On Linux, ⌘ is **Ctrl**, ⌥ is **Alt** and
+⇧ is **Shift** (⌘K is Ctrl+K); the sidebar is **Ctrl+B** and full screen **F11**.
 
 | Shortcut | Action |
 |---|---|
@@ -392,7 +402,9 @@ folder as a whole. A `vm.toml` that can't be read shows as **Can't open** (hover
 | VM doesn't start or crashes | Read the error or crash panel and the **Logs** tab. For a bug report: **Copy Diagnostics** |
 | "The … network is not set up" / "does not answer" | Preferences → Network: switch it on, or **Check again**. Or use NAT for that card |
 | Password dialog cancelled | Nothing changed; click **Apply changes** again |
-| "This VM has a TPM, but swtpm was not found" | `brew install swtpm` |
+| "This VM has a TPM, but swtpm was not found" | `brew install swtpm` (Linux: `sudo apt install swtpm swtpm-tools`) |
+| Linux: "Emulated" although the CPU has VT-x/AMD-V | The checklist's KVM row says why; usually `sudo usermod -aG kvm $USER`, then log in again |
+| Linux: blank or white window | Start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1 jellybean` (a WebKitGTK/GPU driver issue) |
 | x86 guest is very slow | Expected under emulation; use the ARM version of the OS |
 | VM shows "Can't open" | Hover for the reason; for an external VM, connect its disk or remove it |
 | Mouse stuck in the console | Press **⌃⌥** |
