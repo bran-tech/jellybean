@@ -437,6 +437,25 @@ fn write_file(s: &mut String, path: &str, mode: &str, text: &str) {
     let _ = writeln!(s, "chown root:root {q}; chmod {mode} {q}");
 }
 
+/// Like [`write_file`], but leaves the file alone when it already holds `text`, and sets the
+/// shell variable `flag` when it changed (so only that network's unit is restarted).
+fn put_file(s: &mut String, path: &str, mode: &str, text: &str, flag: &str) {
+    let q = sh_quote(path);
+    let _ = write!(
+        s,
+        "if jb_put {q} {mode} <<'{EOF_MARK}'\n{text}{EOF_MARK}\nthen {flag}=1; fi\n"
+    );
+}
+
+/// `jb_put <path> <mode>`: stdin into `<path>` unless it holds that already; true when it
+/// changed. The new text goes to a temp file first, so a half-written file is never used.
+const PUT_FUNCTION: &str = r#"jb_put() {
+  t="$1.jbnew"; cat > "$t"; chown root:root "$t"; chmod "$2" "$t"
+  if [ -e "$1" ] && cmp -s "$t" "$1"; then rm -f "$t"; return 1; fi
+  mv -f "$t" "$1"
+}
+"#;
+
 fn argv_line(program: &str, args: &[String]) -> String {
     let mut line = program.to_owned();
     for a in args {
@@ -529,6 +548,12 @@ pub fn apply_script(desired: &VmnetDesired, host: &LinuxHost, undo_helper: bool)
     let nothing = keep.is_empty();
     let mut s = String::from("set -eu\nJB_FW_RELOAD=; JB_NETWORKD_RELOAD=\n");
     s.push_str(REMOVE_FUNCTIONS);
+    s.push_str(PUT_FUNCTION);
+    // One "files changed" flag per kept unit: J0, J1, … in `keep` order.
+    let flag = |unit: &str| format!("J{}", keep.iter().position(|u| u == unit).unwrap_or(0));
+    for i in 0..keep.len() {
+        let _ = writeln!(s, "J{i}=");
+    }
     // 1. Networks that are no longer wanted.
     let _ = writeln!(s, "for f in {UNIT_DIR}/{UNIT_PREFIX}*.service; do");
     s.push_str("  [ -e \"$f\" ] || continue\n");
@@ -577,28 +602,33 @@ pub fn apply_script(desired: &VmnetDesired, host: &LinuxHost, undo_helper: bool)
              grep -qxF 'include {JELLYBEAN_BRIDGE_CONF}' {c} || echo 'include {JELLYBEAN_BRIDGE_CONF}' >> {c}"
         );
     }
-    // 3. Shared networks: files, then the unit (re)started so it reads them.
+    // 3. Shared networks: their files, each flagging its unit for a restart when it changed.
     if !shared.is_empty() {
         let _ = writeln!(s, "install -d -m 0755 {}", sh_quote(CONF_DIR));
     }
     for sp in &shared {
-        write_file(
+        let unit = shared_unit(&sp.name);
+        let f = flag(&unit);
+        put_file(
             &mut s,
             &conf_path(&sp.name, "conf"),
             "0644",
             &dnsmasq_conf(sp),
+            &f,
         );
-        write_file(
+        put_file(
             &mut s,
             &conf_path(&sp.name, "nft"),
             "0644",
             &nft_ruleset(sp),
+            &f,
         );
-        write_file(
+        put_file(
             &mut s,
-            &format!("{UNIT_DIR}/{}", shared_unit(&sp.name)),
+            &format!("{UNIT_DIR}/{unit}"),
             "0644",
             &shared_unit_text(sp, host.firewalls),
+            &f,
         );
     }
     // 4. Bridged ports: the stack's settings, only when the port isn't bridged yet.
@@ -638,11 +668,12 @@ pub fn apply_script(desired: &VmnetDesired, host: &LinuxHost, undo_helper: bool)
             }
         }
         s.push_str("fi\n");
-        write_file(
+        put_file(
             &mut s,
             &unit,
             "0644",
             &bridged_unit_text(p, stack, host.firewalls),
+            &flag(&bridged_unit(p)),
         );
     }
     if !networkd_ports.is_empty() {
@@ -672,11 +703,15 @@ pub fn apply_script(desired: &VmnetDesired, host: &LinuxHost, undo_helper: bool)
         }
     }
     s.push_str("if [ -n \"$JB_FW_RELOAD\" ]; then firewall-cmd --reload >/dev/null; fi\n");
-    // 6. Units: loaded, enabled for boot, restarted to pick up new files.
+    // 6. Units: loaded and enabled for boot. Restarted only when their files changed: a
+    // shared network's restart makes its bridge again, which cuts off the VMs on it.
     s.push_str("systemctl daemon-reload\n");
-    for u in &keep {
+    for (i, u) in keep.iter().enumerate() {
         let _ = writeln!(s, "systemctl enable {u} >/dev/null 2>&1");
-        let _ = writeln!(s, "systemctl restart {u}");
+        let _ = writeln!(
+            s,
+            "if [ -n \"$J{i}\" ]; then systemctl restart {u}; else systemctl start {u}; fi"
+        );
     }
     Ok(s)
 }
@@ -1324,7 +1359,10 @@ pid-file=
         assert!(s.contains(
             "grep -qxF 'include /etc/qemu/jellybean.conf' '/etc/qemu/bridge.conf' || echo"
         ));
-        assert!(s.contains("cat > '/etc/jellybean/net/shared-default.nft' <<'JELLYBEAN_FILE_END'"));
+        assert!(s.contains(
+            "if jb_put '/etc/jellybean/net/shared-default.nft' 0644 <<'JELLYBEAN_FILE_END'\n"
+        ));
+        assert!(s.contains("JELLYBEAN_FILE_END\nthen J0=1; fi\n"));
         // The port is only bridged when its unit doesn't exist yet.
         assert!(s.contains(
             "if [ ! -e '/etc/systemd/system/jellybean-net-bridged-enp3s0.service' ]; then\n  \
@@ -1336,9 +1374,11 @@ pid-file=
         assert!(pos("nmcli 'connection' 'up'") < pos("systemctl daemon-reload"));
         assert!(s.ends_with(
             "systemctl daemon-reload\nsystemctl enable jellybean-net-shared-default.service >/dev/null 2>&1\n\
-             systemctl restart jellybean-net-shared-default.service\n\
+             if [ -n \"$J0\" ]; then systemctl restart jellybean-net-shared-default.service; \
+             else systemctl start jellybean-net-shared-default.service; fi\n\
              systemctl enable jellybean-net-bridged-enp3s0.service >/dev/null 2>&1\n\
-             systemctl restart jellybean-net-bridged-enp3s0.service\n"
+             if [ -n \"$J1\" ]; then systemctl restart jellybean-net-bridged-enp3s0.service; \
+             else systemctl start jellybean-net-bridged-enp3s0.service; fi\n"
         ));
         assert!(!s.contains("firewall-cmd --permanent --zone=trusted --add-interface"));
 
@@ -1347,6 +1387,7 @@ pid-file=
         h.firewalls.ufw = true;
         let s = apply_script(&desired(vec![], &["enp3s0"]), &h, false).unwrap();
         assert!(s.contains("cat > '/etc/systemd/network/05-jellybean-port-enp3s0.network'"));
+        assert!(s.contains("if jb_put '/etc/systemd/system/jellybean-net-bridged-enp3s0.service'"));
         assert!(s.contains("networkctl reload\nnetworkctl reconfigure 'enp3s0' || true\n"));
         assert!(s.contains("firewall-cmd --permanent --zone=trusted --add-interface=jbbr-enp3s0"));
         assert!(s.contains("ufw route allow in on jbbr-enp3s0"));
@@ -1424,6 +1465,42 @@ pid-file=
             String::from_utf8_lossy(&out.stdout),
             "lab\n10.20.0.1\njb-lab\n"
         );
+    }
+
+    /// `jb_put` for real in a temp dir (as this user: chown to root fails, so a stand-in
+    /// `chown` on PATH): a new or changed file flags its unit, the same text doesn't.
+    #[test]
+    fn put_only_flags_real_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        let chown = bin.join("chown");
+        std::fs::write(&chown, "#!/bin/sh\nexit 0\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&chown, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let file = dir.path().join("x.conf").to_string_lossy().into_owned();
+        let run = |text: &str| {
+            let mut script = String::from(PUT_FUNCTION);
+            script.push_str("J0=\n");
+            put_file(&mut script, &file, "0644", text, "J0");
+            script.push_str("echo \"[$J0]\"\n");
+            let out = std::process::Command::new("/bin/sh")
+                .args(["-eu", "-c", &script])
+                .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8_lossy(&out.stdout).trim().to_owned()
+        };
+        assert_eq!(run("a\n"), "[1]", "new file");
+        assert_eq!(run("a\n"), "[]", "same text");
+        assert_eq!(run("b\n"), "[1]", "changed");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "b\n");
+        assert!(!std::path::Path::new(&format!("{file}.jbnew")).exists());
     }
 
     #[test]
