@@ -1615,6 +1615,7 @@ name = "jellybean"
 version = "0.1.0"
 dependencies = [
  "jellybean-core",
+ "jellybean-qmp",
  "serde",
  "serde_json",
  "specta",

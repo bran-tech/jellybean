@@ -14,7 +14,6 @@ use tauri::{AppHandle, State};
 use tauri_specta::Event;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::unix::OwnedWriteHalf;
-use tokio::net::UnixStream;
 use uuid::Uuid;
 
 use crate::state::AppState;
@@ -87,7 +86,7 @@ impl SerialTerminals {
         socket: &Path,
         emit: impl Fn(VmTerminal) + Send + 'static,
     ) -> Result<()> {
-        let stream = UnixStream::connect(socket).await.map_err(|_| {
+        let stream = jellybean_qmp::connect_unix(socket).await.map_err(|_| {
             Error::NotFound("The VM's serial port is not available. Start the VM first.".into())
         })?;
         let (mut reader, writer) = stream.into_split();

@@ -422,6 +422,13 @@ async fn connect_retrying(path: &Path, timeout: Duration) -> Result<UnixStream> 
 /// Longest socket path we pass to `connect` directly.
 const MAX_SOCKET_PATH: usize = 100;
 
+/// Connects to the unix socket at `path`, also when it is longer than `sun_path` allows
+/// (104 bytes on macOS, 108 on Linux): a long path is reached through a short symlink in
+/// the temp folder.
+pub async fn connect_unix(path: &Path) -> std::io::Result<UnixStream> {
+    connect_once(path).await
+}
+
 async fn connect_once(path: &Path) -> std::io::Result<UnixStream> {
     if path.as_os_str().len() <= MAX_SOCKET_PATH {
         return UnixStream::connect(path).await;
@@ -566,6 +573,21 @@ pub(crate) mod tests {
         std::os::unix::fs::symlink(&short, &path).unwrap();
         assert!(path.as_os_str().len() > MAX_SOCKET_PATH);
         Qmp::connect(&path, CONNECT_TIMEOUT).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn connect_unix_reaches_a_long_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let deep = tmp.path().join("a".repeat(60)).join("b".repeat(60));
+        std::fs::create_dir_all(&deep).unwrap();
+        let short = tmp.path().join("s.sock");
+        let listener = tokio::net::UnixListener::bind(&short).unwrap();
+        let path = deep.join("serial.sock");
+        std::os::unix::fs::symlink(&short, &path).unwrap();
+        assert!(path.as_os_str().len() > 108, "longer than any sun_path");
+        let (client, accepted) = tokio::join!(connect_unix(&path), listener.accept());
+        client.unwrap();
+        accepted.unwrap();
     }
 
     #[tokio::test]

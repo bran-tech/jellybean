@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M11** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M11.3.2 |
+| Last completed subtask | M11.3.3 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -977,7 +977,7 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
   NOTE: all ran under TCG: this user is not in the kvm group yet (no re-login), so the KVM run
   is part of the M11 review walk-through. Found: ARM guests under TCG stall with `-cpu max`
   in Ubuntu's AAVMF → `neoverse-n1` for ARM "Best available" under TCG (user decision at review).
-- [ ] **M11.3.3** Runtime pieces
+- [x] **M11.3.3** Runtime pieces
   Process stats (CPU/RAM sparklines), run lock, swtpm found at `/usr/bin/swtpm` (Windows 11
   preset with TPM boots), unix socket paths under the 108-byte limit with XDG paths. Fix whatever fails.
 
@@ -1325,3 +1325,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.3.1 · arg builder audit: every hvf-specific choice is keyed on the accelerator (`-cpu host` when native, `ppi=off` only for hvf since M11.2.2; highmem stays: ARM guests are TCG on x86 hosts); golden command lines for every preset on kvm (q35, -cpu host, -accel kvm); ARM-on-x86 TCG = the existing *_tcg goldens
 2026-12-26 · M11.1.3 (part) · flaky detects_version_by_running_the_binary under `cargo test --workspace` on Linux: ETXTBSY (a just-written fake exe still open in another thread's fork) → run_capture retries ExecutableFileBusy for up to ~0.5 s; Playwright still needs system deps
 2026-12-26 · M11.3.2 · real QEMU on Linux (Ubuntu QEMU 10.2.1, TCG): boot_alpine, m4_flow, shared_folders, qemu_accepts_args, supervisor_real, tpm_real pass; Ubuntu QEMU has VNC WebSocket, virtio-9p and qemu-vdagent; ARM `-cpu max` never leaves edk2 under TCG → TCG_ARM_CPU = neoverse-n1 (36 s to login); m4_flow fixed (kept the NAT card so the clone MAC check has one: broken since M10.1.1); docs/performance.md Linux section; KVM run pending the kvm group
+2026-12-26 · M11.3.3 · runtime on Linux: stats and run lock (sysinfo) tests pass; tpm_real passes with /usr/bin/swtpm on both arches (Secure Boot with Ubuntu's enrolled firmware); QEMU/swtpm bind relative paths; the serial terminal connected with the absolute socket path (fails past sun_path's 108 bytes with a long VM name, macOS too) → jellybean_qmp::connect_unix (short temp symlink) used by src-tauri terminal.rs; test
