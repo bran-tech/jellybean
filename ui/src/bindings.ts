@@ -148,7 +148,7 @@ export const commands = {
 	setVmMenu: (state: VmMenuState, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_vm_menu", { state }, options),
 	/** Format and size of each of the VM's drive images. */
 	vmDrives: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<DriveStatus_Serialize[]>("vm_drives", { id }, options),
-	/** Shows the VM's bundle in Finder (Explorer / the file manager elsewhere). */
+	/** Shows the VM's bundle in Finder (Explorer, or the file manager on Linux). */
 	showVmInFinder: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_vm_in_finder", { id }, options),
 	/** Opens the VM's newest QEMU log in the default text viewer. */
 	openVmLog: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_vm_log", { id }, options),
