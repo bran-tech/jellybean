@@ -14,7 +14,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 | Field | Value |
 |---|---|
 | Current milestone | **M11** |
-| Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
+| Milestone state | `AWAITING_REVIEW` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
 | Last completed subtask | M11.7.1 |
 | Last updated | 2026-12-26 |
 
@@ -933,14 +933,17 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
   `cargo clippy --workspace --all-targets -D warnings` passes on Linux: macOS-only code
   (`vmnet_service`, `network.rs` brew/osascript, vmnet FFI) is gated or returns "unsupported".
   No unused-import or dead-code warnings under `cfg(not(target_os = "macos"))`.
-- [ ] **M11.1.3** Tests pass on Linux
+- [~] **M11.1.3** Tests pass on Linux
   cargo test, vitest and Playwright WebKit (`npx playwright install-deps webkit`) pass.
   macOS-only tests are `cfg`-gated, not deleted; Linux gets its own versions where the behaviour differs.
   NOTE: Rust, vitest, lint and typecheck pass on Linux; Playwright waits on
   `sudo npx playwright install-deps webkit` (needs the user's password).
-- [ ] **M11.1.4** `npm run tauri dev` on Linux
+  BLOCKED: Playwright's WebKit libraries need sudo (`sudo npx playwright install-deps webkit`); everything else passes.
+- [~] **M11.1.4** `npm run tauri dev` on Linux
   The main window opens on Wayland and on X11. Document any WebKitGTK workaround needed
   (e.g. `WEBKIT_DISABLE_DMABUF_RENDERER=1` for a blank window) in Troubleshooting.
+  BLOCKED: the agent's session has no display (no Wayland/X11, no Xvfb). The release binary
+  builds; the DMABUF workaround is in Troubleshooting. The user tries it at review.
 
 ### M11.2 Host detection
 - [x] **M11.2.1** QEMU binaries
@@ -1028,14 +1031,18 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
   NOTE: built and inspected (Depends: QEMU x86/arm, qemu-utils, ovmf, qemu-efi-aarch64 + WebKitGTK;
   Recommends: swtpm; .desktop + icons). Installing needs sudo and starting a VM needs a display:
   both in the review's "How to test".
-- [ ] **M11.6.3** Flatpak
+- [~] **M11.6.3** Flatpak
   Manifest on `org.gnome.Platform` bundling QEMU (x86_64 + aarch64 targets, qemu-img,
   firmware via `install_blobs`), libslirp, libtpms and swtpm; finish-args as in the decision doc.
   The app knows when it runs in a Flatpak (no install commands for bundled tools). Build it with
   `flatpak-builder`, install it per user, start a VM.
-- [ ] **M11.6.4** CircleCI
+  BLOCKED: manifest, .desktop, metainfo and Flatpak detection are done; `flatpak` and
+  `flatpak-builder` are not installed (needs sudo), so the build is untested.
+- [~] **M11.6.4** CircleCI
   `.circleci/config.yml`: a Linux job running `scripts/check.sh`, then jobs building the `.deb`
   and the Flatpak as artifacts. Validate the config locally; never push (the user does).
+  BLOCKED: `.circleci/config.yml` is written and parses as YAML; the CircleCI CLI isn't
+  installed, so `circleci config validate` and a real run wait on the user's push.
 
 ### M11.7 Docs
 - [x] **M11.7.1** README, manual, architecture, compat, CHANGELOG
@@ -1359,3 +1366,8 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.6.3 (part) · packaging/flatpak: manifest (GNOME 49 runtime to confirm, libslirp 4.9.9, libtpms 0.10.3, swtpm 0.10.2, QEMU 11.2.0 x86_64+aarch64 with tools/slirp/vnc/virtfs/gnutls and install_blobs, then Jellybean built in the SDK with rust-stable + node22), .desktop (System;Emulator) and metainfo; HostInfo.flatpak (/.flatpak-info) → no install commands; .gitignore. Not built yet: flatpak/flatpak-builder not installed
 2026-12-26 · M11.6.4 (part) · .circleci/config.yml: ubuntu-2404 machine executor; check (apt deps + QEMU, rustup, node 22.12 orb, playwright --with-deps, scripts/check.sh), build-deb and build-flatpak (artifacts) after it; YAML parses, not validated by the CircleCI CLI
 2026-12-26 · M11.7.1 · README (macOS and Linux; Install on Linux with 🚧 until tried on a desktop; Playwright deps; .deb build; CI), manual (Linux paths, KVM row, NAT only with 🚧 M12, native vs emulated, Ctrl shortcuts, Linux troubleshooting incl. WEBKIT_DISABLE_DMABUF_RENDERER), architecture Platforms table, compat Linux host table, CHANGELOG Linux section, M9.3.1 marked replaced
+2026-12-26 · M11.1.3 BLOCKED · Playwright WebKit libraries need sudo
+2026-12-26 · M11.1.4 BLOCKED · no display in the agent's session
+2026-12-26 · M11.6.3 BLOCKED · flatpak-builder not installed (sudo); manifest untested
+2026-12-26 · M11.6.4 BLOCKED · CircleCI CLI not installed; config untested until pushed
+2026-12-26 · M11 COMPLETE · review in docs/reviews/M11.md
