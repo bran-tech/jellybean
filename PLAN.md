@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M11** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M11.1.2 |
+| Last completed subtask | M11.2.1 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -941,7 +941,7 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
   (e.g. `WEBKIT_DISABLE_DMABUF_RENDERER=1` for a blank window) in Troubleshooting.
 
 ### M11.2 Host detection
-- [ ] **M11.2.1** QEMU binaries
+- [x] **M11.2.1** QEMU binaries
   Search PATH, then `/usr/bin` and `/usr/local/bin`. The Homebrew fallbacks apply on macOS only.
   Also find `qemu-bridge-helper` (`/usr/lib/qemu/`, `/usr/libexec/`) for M12. Tests.
 - [ ] **M11.2.2** Firmware from QEMU's firmware descriptors
@@ -1310,3 +1310,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11 START · user asked to start M11 before the M10 review (M10 review box left open)
 2026-12-26 · M11.1.1 · README "Building on Linux" (apt build + run packages, kvm group; no appindicator: there is no tray); check.sh stops first on Linux and names missing webkit2gtk/openssl/librsvg/cc packages
 2026-12-26 · M11.1.2 · workspace clippy -D warnings clean on Linux (only fix: unused `mut` on the non-macOS trash path); macOS-only code was already cfg-gated
+2026-12-26 · M11.2.1 · binaries: OS-specific fallbacks (`default_fallbacks`: Homebrew on macOS, /usr/bin + /usr/local/bin elsewhere); `find_bridge_helper` over BRIDGE_HELPER_DIRS for M12; tests (check.sh green except Playwright, which waits on M11.1.3 system deps)

@@ -1,7 +1,8 @@
 //! Finding the QEMU executables on the host.
 //!
 //! Search order (first hit wins, per binary): user override → bundled dir → `PATH` →
-//! `/opt/homebrew/bin` → `/usr/local/bin`.
+//! the OS's well-known locations ([`default_fallbacks`]): `/opt/homebrew/bin` and
+//! `/usr/local/bin` on macOS, `/usr/bin` and `/usr/local/bin` on Linux.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -28,16 +29,13 @@ pub struct SearchPaths {
 }
 
 impl SearchPaths {
-    /// Default search paths: the process `PATH` plus the Homebrew locations.
+    /// Default search paths: the process `PATH` plus [`default_fallbacks`].
     pub fn from_env(user_override: Option<PathBuf>, bundled: Option<PathBuf>) -> Self {
         SearchPaths {
             user_override,
             bundled,
             path_env: std::env::var_os("PATH"),
-            fallbacks: vec![
-                PathBuf::from("/opt/homebrew/bin"),
-                PathBuf::from("/usr/local/bin"),
-            ],
+            fallbacks: default_fallbacks(),
         }
     }
 
@@ -73,6 +71,37 @@ impl SearchPaths {
             .map(|d| d.join(exe_name(name)))
             .find(|p| is_executable(p))
     }
+}
+
+/// Well-known install locations searched after `PATH` (an app started from the desktop
+/// may get a short `PATH`): Homebrew's on macOS, the distribution's on Linux.
+pub fn default_fallbacks() -> Vec<PathBuf> {
+    let dirs: &[&str] = if cfg!(target_os = "macos") {
+        &["/opt/homebrew/bin", "/usr/local/bin"]
+    } else {
+        &["/usr/bin", "/usr/local/bin"]
+    };
+    dirs.iter().map(PathBuf::from).collect()
+}
+
+/// `qemu-bridge-helper`: the setuid helper that attaches a VM's tap device to a host bridge
+/// (Linux). Distributions keep it outside `PATH`.
+pub const BRIDGE_HELPER: &str = "qemu-bridge-helper";
+
+/// Where distributions install [`BRIDGE_HELPER`]: Debian/Ubuntu and Arch
+/// (`/usr/lib/qemu`), Fedora (`/usr/libexec`), source builds (`/usr/local/libexec`).
+pub const BRIDGE_HELPER_DIRS: [&str; 4] = [
+    "/usr/lib/qemu",
+    "/usr/libexec",
+    "/usr/libexec/qemu",
+    "/usr/local/libexec",
+];
+
+/// Finds [`BRIDGE_HELPER`] in `dirs` (first hit wins).
+pub fn find_bridge_helper<P: AsRef<Path>>(dirs: &[P]) -> Option<PathBuf> {
+    dirs.iter()
+        .map(|d| d.as_ref().join(BRIDGE_HELPER))
+        .find(|p| is_executable(p))
 }
 
 /// Paths of the QEMU executables that were found.
@@ -201,9 +230,27 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn default_fallbacks_include_homebrew() {
+    fn default_fallbacks_fit_the_os() {
         let dirs = SearchPaths::from_env(None, None).dirs();
-        assert!(dirs.contains(&PathBuf::from("/opt/homebrew/bin")));
         assert!(dirs.contains(&PathBuf::from("/usr/local/bin")));
+        let homebrew = PathBuf::from("/opt/homebrew/bin");
+        if cfg!(target_os = "macos") {
+            assert!(dirs.contains(&homebrew));
+        } else {
+            assert_eq!(
+                default_fallbacks(),
+                [PathBuf::from("/usr/bin"), "/usr/local/bin".into()]
+            );
+        }
+    }
+
+    #[test]
+    fn bridge_helper_first_hit_wins() {
+        let [a, b] = std::array::from_fn(|_| tempfile::tempdir().unwrap());
+        assert_eq!(find_bridge_helper(&[a.path(), b.path()]), None);
+        let in_b = fake_exe(b.path(), BRIDGE_HELPER, "true");
+        assert_eq!(find_bridge_helper(&[a.path(), b.path()]), Some(in_b));
+        let in_a = fake_exe(a.path(), BRIDGE_HELPER, "true");
+        assert_eq!(find_bridge_helper(&[a.path(), b.path()]), Some(in_a));
     }
 }
