@@ -727,6 +727,39 @@ pub fn parse_unit(text: &str) -> Option<InstalledNet> {
     None
 }
 
+/// Jellybean's networks on this host as [`super::vmnet_service::ManagedDaemon`]s (the shape
+/// Preferences → Network shows on both systems): label = unit name, `running` = the unit
+/// is active, `socket` = the unit file.
+pub fn managed_daemons(unit_dir: &Path) -> Vec<super::vmnet_service::ManagedDaemon> {
+    let installed = installed_in(unit_dir);
+    let units: Vec<String> = installed.iter().map(|(u, _)| u.clone()).collect();
+    let active = active_units(&units);
+    installed
+        .into_iter()
+        .zip(active)
+        .map(|((unit, net), running)| {
+            let (interface, shared, bridge) = match net {
+                InstalledNet::Shared(spec) => {
+                    let b = shared_bridge(&spec.name);
+                    (None, Some(spec), b)
+                }
+                InstalledNet::Bridged { port, .. } => {
+                    let b = bridged_bridge(&port);
+                    (Some(port), None, b)
+                }
+            };
+            super::vmnet_service::ManagedDaemon {
+                socket: unit_dir.join(&unit),
+                label: unit,
+                interface,
+                shared,
+                bridge: Some(bridge),
+                running,
+            }
+        })
+        .collect()
+}
+
 /// The networks whose units are in `unit_dir`, shared first, by name.
 pub fn installed_in(unit_dir: &Path) -> Vec<(String, InstalledNet)> {
     let mut out: Vec<(String, InstalledNet)> = std::fs::read_dir(unit_dir)
@@ -744,6 +777,275 @@ pub fn installed_in(unit_dir: &Path) -> Vec<(String, InstalledNet)> {
         .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
+}
+
+/// What Preferences → Network needs to know on Linux, read without root.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct LinuxNetStatus {
+    /// Inside the Flatpak: Shared and Bridged can't be set up from the sandbox.
+    pub flatpak: bool,
+    /// `pkexec`, for the one password prompt; `None`: it must be installed first.
+    pub pkexec: Option<PathBuf>,
+    /// dnsmasq, which shared networks need.
+    pub dnsmasq: Option<PathBuf>,
+    /// `qemu-bridge-helper`, which every VM uses to join a bridge.
+    pub helper: Option<PathBuf>,
+    /// The helper is setuid root (else the next apply makes it so).
+    pub helper_setuid: bool,
+    /// Who owns the wired ports (Bridged needs one).
+    pub stack: Option<NetStack>,
+    pub firewalls: Firewalls,
+    /// The bridges qemu-bridge-helper lets VMs join (`allow` lines in `bridge.conf` and the
+    /// files it includes).
+    pub allowed_bridges: Vec<String>,
+    /// The commands that install what's missing, for this distribution (`sudo apt install …`).
+    pub install_hint: Option<String>,
+}
+
+impl LinuxNetStatus {
+    /// The [`LinuxHost`] an apply needs, with this host's interfaces.
+    pub fn host(&self, links: Vec<Link>) -> Result<LinuxHost> {
+        let helper = self.helper.clone().ok_or_else(|| {
+            Error::NotFound(
+                "qemu-bridge-helper was not found. It comes with QEMU (Debian and Ubuntu: \
+                 qemu-system-common)."
+                    .into(),
+            )
+        })?;
+        Ok(LinuxHost {
+            stack: self.stack,
+            firewalls: self.firewalls,
+            helper,
+            links,
+        })
+    }
+}
+
+const PKEXEC: [&str; 2] = ["/usr/bin/pkexec", "/bin/pkexec"];
+const DNSMASQ: [&str; 3] = ["/usr/sbin/dnsmasq", "/usr/bin/dnsmasq", "/sbin/dnsmasq"];
+const SYSTEMCTL: [&str; 2] = ["/usr/bin/systemctl", "/bin/systemctl"];
+
+fn first(paths: &[&str]) -> Option<PathBuf> {
+    paths.iter().map(PathBuf::from).find(|p| p.is_file())
+}
+
+/// `systemctl is-active a b c`: one line per unit, `active` or not.
+pub fn active_units(units: &[String]) -> Vec<bool> {
+    let Some(systemctl) = first(&SYSTEMCTL) else {
+        return vec![false; units.len()];
+    };
+    if units.is_empty() {
+        return Vec::new();
+    }
+    // is-active exits non-zero when any unit isn't active, so stdout is read either way.
+    let out = std::process::Command::new(systemctl)
+        .arg("is-active")
+        .args(units)
+        .output();
+    let text = out
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    parse_is_active(&text, units.len())
+}
+
+/// `systemctl is-active` output → one bool per unit asked about.
+pub fn parse_is_active(text: &str, n: usize) -> Vec<bool> {
+    let mut v: Vec<bool> = text.lines().map(|l| l.trim() == "active").collect();
+    v.resize(n, false);
+    v
+}
+
+/// The stack that owns the wired ports: NetworkManager when it runs, else systemd-networkd.
+pub fn pick_stack(networkmanager: bool, networkd: bool) -> Option<NetStack> {
+    if networkmanager {
+        Some(NetStack::NetworkManager)
+    } else if networkd {
+        Some(NetStack::Networkd)
+    } else {
+        None
+    }
+}
+
+/// `ENABLED=yes` in `/etc/ufw/ufw.conf` (readable by everyone).
+pub fn ufw_enabled(conf: &str) -> bool {
+    conf.lines()
+        .any(|l| l.trim().trim_matches('"') == "ENABLED=yes" || l.trim() == "ENABLED=\"yes\"")
+}
+
+/// The bridges an ACL file allows, following `include` lines (one level deep is all QEMU's
+/// files ever use; a loop is cut by `depth`).
+pub fn allowed_bridges(
+    path: &Path,
+    read: &dyn Fn(&Path) -> Option<String>,
+    depth: u8,
+) -> Vec<String> {
+    let Some(text) = read(path) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let mut words = line.split_whitespace();
+        match (words.next(), words.next()) {
+            (Some("allow"), Some(b)) => out.push(b.to_owned()),
+            (Some("include"), Some(f)) if depth > 0 => {
+                out.extend(allowed_bridges(Path::new(f), read, depth - 1))
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The packages missing for Shared/Bridged, as one install command for this distribution.
+pub fn install_hint(
+    family: Option<super::LinuxFamily>,
+    pkexec: bool,
+    dnsmasq: bool,
+    helper: bool,
+) -> Option<String> {
+    use super::LinuxFamily::*;
+    let mut pkgs: Vec<&str> = Vec::new();
+    match family {
+        Some(Debian) => {
+            if !pkexec {
+                pkgs.push("pkexec");
+            }
+            if !dnsmasq {
+                pkgs.push("dnsmasq-base");
+            }
+            if !helper {
+                pkgs.push("qemu-system-common");
+            }
+        }
+        Some(Fedora) | Some(Arch) | None => {
+            if !pkexec {
+                pkgs.push("polkit");
+            }
+            if !dnsmasq {
+                pkgs.push("dnsmasq");
+            }
+            if !helper {
+                pkgs.push(if family == Some(Fedora) {
+                    "qemu-common"
+                } else {
+                    "qemu-base"
+                });
+            }
+        }
+    }
+    if pkgs.is_empty() {
+        return None;
+    }
+    let list = pkgs.join(" ");
+    Some(match family {
+        Some(Debian) => format!("sudo apt install {list}"),
+        Some(Fedora) => format!("sudo dnf install {list}"),
+        Some(Arch) => format!("sudo pacman -S {list}"),
+        None => format!("Install: {list}"),
+    })
+}
+
+fn is_setuid_root(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(path)
+            .map(|m| m.uid() == 0 && m.mode() & 0o4000 != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+/// Reads this host's state. Runs `systemctl is-active` once; everything else is files.
+pub fn status() -> LinuxNetStatus {
+    let pkexec = first(&PKEXEC);
+    let dnsmasq = first(&DNSMASQ);
+    let helper = super::binaries::find_bridge_helper(&super::binaries::BRIDGE_HELPER_DIRS);
+    let services: Vec<String> = ["NetworkManager", "systemd-networkd", "docker", "firewalld"]
+        .iter()
+        .map(|s| format!("{s}.service"))
+        .collect();
+    let active = active_units(&services);
+    let family = super::os::linux_family();
+    LinuxNetStatus {
+        flatpak: super::os::in_flatpak(),
+        install_hint: install_hint(
+            family,
+            pkexec.is_some(),
+            dnsmasq.is_some(),
+            helper.is_some(),
+        ),
+        helper_setuid: helper.as_deref().is_some_and(is_setuid_root),
+        stack: pick_stack(active[0], active[1]),
+        firewalls: Firewalls {
+            docker: active[2],
+            firewalld: active[3],
+            ufw: std::fs::read_to_string("/etc/ufw/ufw.conf")
+                .map(|c| ufw_enabled(&c))
+                .unwrap_or(false),
+        },
+        allowed_bridges: {
+            let mut b = allowed_bridges(
+                Path::new(BRIDGE_CONF),
+                &|p| std::fs::read_to_string(p).ok(),
+                2,
+            );
+            b.sort();
+            b.dedup();
+            b
+        },
+        pkexec,
+        dnsmasq,
+        helper,
+    }
+}
+
+/// pkexec's arguments: `/bin/sh -c <script> jellybean-net`. The script is one argument (no
+/// file anybody could swap); `jellybean-net` is `$0`, shown in errors.
+pub fn pkexec_args(script: &str) -> Vec<String> {
+    vec![
+        "/bin/sh".into(),
+        "-c".into(),
+        script.into(),
+        "jellybean-net".into(),
+    ]
+}
+
+/// How a pkexec run ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PkexecOutcome {
+    Done,
+    /// The user closed the password dialog: nothing changed.
+    Cancelled,
+    /// polkit said no (wrong password three times, not an administrator, or no agent to ask).
+    NotAuthorized(String),
+    /// The script failed; its stderr.
+    Failed(String),
+}
+
+/// Reads pkexec's exit code and stderr. pkexec itself exits 126 when the dialog is
+/// dismissed and 127 when not authorised, and says so on stderr ("Error executing command as
+/// another user: …"); a script that fails with 126/127 (`not found`) says something else.
+pub fn pkexec_outcome(code: Option<i32>, stderr: &str) -> PkexecOutcome {
+    let from_pkexec = stderr.contains("Error executing command as another user");
+    match code {
+        Some(0) => PkexecOutcome::Done,
+        Some(126) if from_pkexec || stderr.trim().is_empty() => PkexecOutcome::Cancelled,
+        Some(127) if from_pkexec => {
+            let why = if stderr.contains("No authentication agent") {
+                "No password dialog is available (no polkit authentication agent is running). \
+                 Log in to a desktop session and try again."
+            } else {
+                "The password was not accepted, or this account may not change the network setup."
+            };
+            PkexecOutcome::NotAuthorized(why.into())
+        }
+        _ => PkexecOutcome::Failed(stderr.trim().to_owned()),
+    }
 }
 
 #[cfg(test)]
@@ -1118,5 +1420,87 @@ pid-file=
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn pkexec_outcomes() {
+        use PkexecOutcome::*;
+        assert_eq!(pkexec_outcome(Some(0), ""), Done);
+        assert_eq!(
+            pkexec_outcome(
+                Some(126),
+                "Error executing command as another user: Request dismissed\n"
+            ),
+            Cancelled
+        );
+        assert!(matches!(
+            pkexec_outcome(Some(127), "Error executing command as another user: Not authorized\n\nThis incident has been reported.\n"),
+            NotAuthorized(m) if m.contains("not accepted")
+        ));
+        assert!(matches!(
+            pkexec_outcome(Some(127), "Error executing command as another user: No authentication agent found.\n"),
+            NotAuthorized(m) if m.contains("polkit")
+        ));
+        // The script's own 127 (a command not found) is a failure with its message.
+        assert_eq!(
+            pkexec_outcome(Some(127), "jellybean-net: 3: nmcli: not found\n"),
+            Failed("jellybean-net: 3: nmcli: not found".into())
+        );
+        assert!(matches!(pkexec_outcome(None, ""), Failed(_)));
+        assert_eq!(
+            pkexec_args("x")[..2],
+            ["/bin/sh".to_string(), "-c".to_string()]
+        );
+    }
+
+    #[test]
+    fn status_helpers() {
+        assert_eq!(
+            parse_is_active("active\ninactive\nactive\n", 4),
+            [true, false, true, false]
+        );
+        assert_eq!(pick_stack(true, true), Some(NetStack::NetworkManager));
+        assert_eq!(pick_stack(false, true), Some(NetStack::Networkd));
+        assert_eq!(pick_stack(false, false), None);
+        assert!(ufw_enabled("# comment\nENABLED=yes\nLOGLEVEL=low\n"));
+        assert!(!ufw_enabled("ENABLED=no\n"));
+        let files = |p: &Path| match p.to_str()? {
+            "/etc/qemu/bridge.conf" => {
+                Some("allow virbr0\ninclude /etc/qemu/jellybean.conf\n".to_string())
+            }
+            "/etc/qemu/jellybean.conf" => Some(
+                "# x\nallow jb-default\nallow jbbr-enp3s0\ninclude /etc/qemu/bridge.conf\n"
+                    .to_string(),
+            ),
+            _ => None,
+        };
+        assert_eq!(
+            allowed_bridges(Path::new(BRIDGE_CONF), &files, 2),
+            ["virbr0", "jb-default", "jbbr-enp3s0", "virbr0"],
+            "a loop stops at the depth"
+        );
+        use crate::host::LinuxFamily;
+        assert_eq!(
+            install_hint(Some(LinuxFamily::Debian), false, false, true).as_deref(),
+            Some("sudo apt install pkexec dnsmasq-base")
+        );
+        assert_eq!(
+            install_hint(Some(LinuxFamily::Fedora), true, false, true).as_deref(),
+            Some("sudo dnf install dnsmasq")
+        );
+        assert_eq!(
+            install_hint(Some(LinuxFamily::Arch), true, true, true),
+            None
+        );
+    }
+
+    /// On this host, status runs without root and finds the helper QEMU ships.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn real_status_runs() {
+        let st = status();
+        if let Some(h) = &st.helper {
+            assert!(h.ends_with("qemu-bridge-helper"));
+        }
     }
 }

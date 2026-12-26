@@ -48,6 +48,7 @@ function status(over: Partial<VmnetServiceStatus_Serialize> = {}): VmnetServiceS
     homebrew_binary: '/opt/homebrew/Cellar/socket_vmnet/1.2.2/bin/socket_vmnet',
     homebrew_version: '1.2.2',
     brew: '/opt/homebrew/bin/brew',
+    linux: null,
     interfaces: [wifi, eth],
     ...over,
   }
@@ -67,6 +68,7 @@ const daemon = (iface: string | null, running = true) => ({
   interface: iface,
   shared: iface ? null : { ...DEF },
   socket: '/var/run/x',
+  bridge: null,
   running,
 })
 const sharedDaemon = (spec: typeof LAB, running = true) => ({
@@ -74,6 +76,7 @@ const sharedDaemon = (spec: typeof LAB, running = true) => ({
   interface: null,
   shared: { ...spec },
   socket: '/var/run/x',
+  bridge: null,
   running,
 })
 const noSockets = { shared: [], bridged: [] }

@@ -602,6 +602,7 @@ describe('settings panel', () => {
                 interface: null,
                 shared: DEF,
                 socket: '/s',
+                bridge: null,
                 running: true,
               },
             ]
@@ -611,6 +612,7 @@ describe('settings panel', () => {
           interface: 'en0',
           shared: null,
           socket: '/b',
+          bridge: null,
           running: true,
         },
       ],
@@ -618,6 +620,7 @@ describe('settings panel', () => {
       homebrew_binary: '/opt/homebrew/bin/socket_vmnet',
       homebrew_version: '1.2.2',
       brew: '/opt/homebrew/bin/brew',
+      linux: null,
       interfaces: [
         { device: 'en0', name: 'Wi-Fi', ipv4: '10.0.0.2', bridgeable: true, note: null },
         { device: 'en3', name: 'Ethernet', ipv4: null, bridgeable: false, note: 'not connected' },

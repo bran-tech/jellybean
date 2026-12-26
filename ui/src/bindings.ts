@@ -27,10 +27,14 @@ export const commands = {
 	vmnetSockets: (options?: InvokeOptions) => __TAURI_INVOKE<VmnetInfo>("vmnet_sockets", undefined, options),
 	/**
 	 * Makes the installed networks match `desired`, after one administrator password dialog.
-	 * socket_vmnet is copied fresh from Homebrew each time, so an upgrade there is picked up.
+	 * macOS: socket_vmnet is copied fresh from Homebrew each time, so an upgrade there is picked
+	 * up. Linux: one `pkexec` prompt.
 	 */
 	vmnetApply: (desired: VmnetDesired, options?: InvokeOptions) => __TAURI_INVOKE<VmnetApplyResult_Serialize>("vmnet_apply", { desired }, options),
-	/** Removes every network, the daemons and the root copy of socket_vmnet. */
+	/**
+	 * Removes every network Jellybean set up: macOS also removes the daemons and the root copy
+	 * of socket_vmnet; Linux the units, bridges, dnsmasq files and bridge-helper ACL.
+	 */
 	vmnetUninstall: (options?: InvokeOptions) => __TAURI_INVOKE<VmnetApplyResult_Serialize>("vmnet_uninstall", undefined, options),
 	/** `brew install socket_vmnet` (no root needed). Takes a while on a slow connection. */
 	vmnetInstallBinary: (options?: InvokeOptions) => __TAURI_INVOKE<VmnetServiceStatus_Serialize>("vmnet_install_binary", undefined, options),
@@ -535,6 +539,14 @@ export type Drive_Serialize = {
 /**  The category of an [`Error`], as seen by the UI. */
 export type ErrorKind = "NotFound" | "InvalidConfig" | "Qemu" | "Io" | "Busy";
 
+/**  Firewalls that drop forwarded traffic unless told about Jellybean's bridges. */
+export type Firewalls = {
+	/**  Docker: FORWARD policy DROP, and `br_netfilter` filters bridged frames too. */
+	docker: boolean,
+	firewalld: boolean,
+	ufw: boolean,
+};
+
 /**  Boot firmware. */
 export type Firmware = 
 /**  edk2 UEFI (both arches). */
@@ -865,6 +877,57 @@ export type LinuxFamily =
 /**  Arch, Manjaro, EndeavourOS…: `pacman`. */
 "arch";
 
+/**  What Preferences → Network needs to know on Linux, read without root. */
+export type LinuxNetStatus = LinuxNetStatus_Serialize | LinuxNetStatus_Deserialize;
+
+/**  What Preferences → Network needs to know on Linux, read without root. */
+export type LinuxNetStatus_Deserialize = {
+	/**  Inside the Flatpak: Shared and Bridged can't be set up from the sandbox. */
+	flatpak: boolean,
+	/**  `pkexec`, for the one password prompt; `None`: it must be installed first. */
+	pkexec?: string | null,
+	/**  dnsmasq, which shared networks need. */
+	dnsmasq?: string | null,
+	/**  `qemu-bridge-helper`, which every VM uses to join a bridge. */
+	helper?: string | null,
+	/**  The helper is setuid root (else the next apply makes it so). */
+	helper_setuid: boolean,
+	/**  Who owns the wired ports (Bridged needs one). */
+	stack?: NetStack | null,
+	firewalls: Firewalls,
+	/**
+	 *  The bridges qemu-bridge-helper lets VMs join (`allow` lines in `bridge.conf` and the
+	 *  files it includes).
+	 */
+	allowed_bridges: string[],
+	/**  The commands that install what's missing, for this distribution (`sudo apt install …`). */
+	install_hint?: string | null,
+};
+
+/**  What Preferences → Network needs to know on Linux, read without root. */
+export type LinuxNetStatus_Serialize = {
+	/**  Inside the Flatpak: Shared and Bridged can't be set up from the sandbox. */
+	flatpak: boolean,
+	/**  `pkexec`, for the one password prompt; `None`: it must be installed first. */
+	pkexec: string | null,
+	/**  dnsmasq, which shared networks need. */
+	dnsmasq: string | null,
+	/**  `qemu-bridge-helper`, which every VM uses to join a bridge. */
+	helper: string | null,
+	/**  The helper is setuid root (else the next apply makes it so). */
+	helper_setuid: boolean,
+	/**  Who owns the wired ports (Bridged needs one). */
+	stack: NetStack | null,
+	firewalls: Firewalls,
+	/**
+	 *  The bridges qemu-bridge-helper lets VMs join (`allow` lines in `bridge.conf` and the
+	 *  files it includes).
+	 */
+	allowed_bridges: string[],
+	/**  The commands that install what's missing, for this distribution (`sudo apt install …`). */
+	install_hint: string | null,
+};
+
 /**  One QEMU log of a VM. */
 export type LogFile = LogFile_Serialize | LogFile_Deserialize;
 
@@ -902,8 +965,11 @@ export type ManagedDaemon_Deserialize = {
 	interface?: string | null,
 	/**  The settings of a shared network, read from its plist; `None` for a bridged one. */
 	shared?: SharedNetworkSpec | null,
+	/**  The socket on macOS; the unit file on Linux. */
 	socket: string,
-	/**  Its socket accepts a connection now. */
+	/**  The bridge VMs join (Linux: `jb-<name>`, `jbbr-<if>`); `None` on macOS. */
+	bridge?: string | null,
+	/**  Its socket accepts a connection now (macOS); its unit is active (Linux). */
 	running: boolean,
 };
 
@@ -914,8 +980,11 @@ export type ManagedDaemon_Serialize = {
 	interface: string | null,
 	/**  The settings of a shared network, read from its plist; `None` for a bridged one. */
 	shared: SharedNetworkSpec | null,
+	/**  The socket on macOS; the unit file on Linux. */
 	socket: string,
-	/**  Its socket accepts a connection now. */
+	/**  The bridge VMs join (Linux: `jb-<name>`, `jbbr-<if>`); `None` on macOS. */
+	bridge: string | null,
+	/**  Its socket accepts a connection now (macOS); its unit is active (Linux). */
 	running: boolean,
 };
 
@@ -946,6 +1015,9 @@ export type MediaState_Serialize = {
 export type MenuAction = {
 	action: string,
 };
+
+/**  The network stack that owns the host's wired ports; Bridged needs one of these. */
+export type NetStack = "network_manager" | "networkd";
 
 /**  One network card: an entry of `[[networks]]`. A VM without cards has no network. */
 export type NetworkConfig = NetworkConfig_Serialize | NetworkConfig_Deserialize;
@@ -1534,7 +1606,7 @@ export type VmnetServiceStatus = VmnetServiceStatus_Serialize | VmnetServiceStat
 
 /**  What Preferences → Network shows: the daemons, socket_vmnet, and what can be bridged. */
 export type VmnetServiceStatus_Deserialize = {
-	/**  vmnet exists here (macOS). */
+	/**  Shared and Bridged can be set up here: macOS (vmnet), or Linux outside the Flatpak. */
 	supported: boolean,
 	/**  Jellybean's daemons: shared networks by name, then bridged ones by interface. */
 	daemons: ManagedDaemon_Deserialize[],
@@ -1547,11 +1619,13 @@ export type VmnetServiceStatus_Deserialize = {
 	brew?: string | null,
 	/**  Host interfaces to offer for bridging, bridgeable first. */
 	interfaces: HostInterface_Deserialize[],
+	/**  What Linux needs (pkexec, dnsmasq, the bridge helper, the network stack); `None` on macOS. */
+	linux?: LinuxNetStatus_Deserialize | null,
 };
 
 /**  What Preferences → Network shows: the daemons, socket_vmnet, and what can be bridged. */
 export type VmnetServiceStatus_Serialize = {
-	/**  vmnet exists here (macOS). */
+	/**  Shared and Bridged can be set up here: macOS (vmnet), or Linux outside the Flatpak. */
 	supported: boolean,
 	/**  Jellybean's daemons: shared networks by name, then bridged ones by interface. */
 	daemons: ManagedDaemon_Serialize[],
@@ -1564,6 +1638,8 @@ export type VmnetServiceStatus_Serialize = {
 	brew: string | null,
 	/**  Host interfaces to offer for bridging, bridgeable first. */
 	interfaces: HostInterface_Serialize[],
+	/**  What Linux needs (pkexec, dnsmasq, the bridge helper, the network stack); `None` on macOS. */
+	linux: LinuxNetStatus_Serialize | null,
 };
 
 /* Tauri Specta runtime */

@@ -468,15 +468,18 @@ pub struct ManagedDaemon {
     pub interface: Option<String>,
     /// The settings of a shared network, read from its plist; `None` for a bridged one.
     pub shared: Option<SharedNetworkSpec>,
+    /// The socket on macOS; the unit file on Linux.
     pub socket: PathBuf,
-    /// Its socket accepts a connection now.
+    /// The bridge VMs join (Linux: `jb-<name>`, `jbbr-<if>`); `None` on macOS.
+    pub bridge: Option<String>,
+    /// Its socket accepts a connection now (macOS); its unit is active (Linux).
     pub running: bool,
 }
 
 /// What Preferences → Network shows: the daemons, socket_vmnet, and what can be bridged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 pub struct VmnetServiceStatus {
-    /// vmnet exists here (macOS).
+    /// Shared and Bridged can be set up here: macOS (vmnet), or Linux outside the Flatpak.
     pub supported: bool,
     /// Jellybean's daemons: shared networks by name, then bridged ones by interface.
     pub daemons: Vec<ManagedDaemon>,
@@ -489,6 +492,8 @@ pub struct VmnetServiceStatus {
     pub brew: Option<PathBuf>,
     /// Host interfaces to offer for bridging, bridgeable first.
     pub interfaces: Vec<super::HostInterface>,
+    /// What Linux needs (pkexec, dnsmasq, the bridge helper, the network stack); `None` on macOS.
+    pub linux: Option<super::linux_net::LinuxNetStatus>,
 }
 
 impl VmnetServiceStatus {
@@ -536,6 +541,7 @@ pub fn installed_in(launchd_dir: &Path, run_dir: &Path) -> Vec<ManagedDaemon> {
                 label: n.label(),
                 interface,
                 shared,
+                bridge: None,
                 running: accepts(&socket),
                 socket,
             }
@@ -556,6 +562,7 @@ fn accepts(socket: &Path) -> bool {
 }
 
 /// `socket_vmnet --version` prints just the version (`1.2.2`).
+#[cfg(not(target_os = "linux"))]
 fn version_of(binary: &Path) -> Option<String> {
     let out = super::run::run_capture::<&str>(binary, &["--version"]).ok()?;
     let v = out
@@ -566,6 +573,7 @@ fn version_of(binary: &Path) -> Option<String> {
     (!v.is_empty()).then(|| v.to_owned())
 }
 
+#[cfg(not(target_os = "linux"))]
 fn first_file(candidates: &[&str]) -> Option<PathBuf> {
     candidates
         .iter()
@@ -574,7 +582,25 @@ fn first_file(candidates: &[&str]) -> Option<PathBuf> {
         .and_then(|p| std::fs::canonicalize(p).ok())
 }
 
+/// Reads the state of Jellybean's networks on this Linux host (no root): its units, what
+/// the setup needs, and the wired ports.
+#[cfg(target_os = "linux")]
+pub fn status() -> VmnetServiceStatus {
+    let linux = super::linux_net::status();
+    VmnetServiceStatus {
+        supported: !linux.flatpak,
+        daemons: super::linux_net::managed_daemons(Path::new(super::linux_net::UNIT_DIR)),
+        installed_version: None,
+        homebrew_binary: None,
+        homebrew_version: None,
+        brew: None,
+        interfaces: super::interfaces::detect(),
+        linux: Some(linux),
+    }
+}
+
 /// Reads the state of the service on this Mac. Needs no root; runs a few small programs.
+#[cfg(not(target_os = "linux"))]
 pub fn status() -> VmnetServiceStatus {
     let supported = cfg!(target_os = "macos");
     let installed = installed_binary();
@@ -597,6 +623,7 @@ pub fn status() -> VmnetServiceStatus {
         } else {
             Vec::new()
         },
+        linux: None,
     }
 }
 
@@ -952,6 +979,7 @@ mod tests {
                     interface: None,
                     shared: Some(lab()),
                     socket: run.path().join("dev.jellybean.vmnet.shared.lab"),
+                    bridge: None,
                     running: true,
                 },
                 ManagedDaemon {
@@ -959,6 +987,7 @@ mod tests {
                     interface: Some("en0".into()),
                     shared: None,
                     socket: run.path().join("dev.jellybean.vmnet.bridged.en0"),
+                    bridge: None,
                     running: false,
                 },
             ]
@@ -971,6 +1000,7 @@ mod tests {
             homebrew_version: None,
             brew: None,
             interfaces: vec![],
+            linux: None,
         };
         assert_eq!(status.desired(), desired(&[lab()], &["en0"]));
         assert!(installed_in(Path::new("/nonexistent"), run.path()).is_empty());
@@ -979,7 +1009,12 @@ mod tests {
     #[test]
     fn real_status_runs() {
         let s = status();
-        assert_eq!(s.supported, cfg!(target_os = "macos"));
+        assert_eq!(
+            s.supported,
+            cfg!(target_os = "macos")
+                || (cfg!(target_os = "linux") && !super::super::os::in_flatpak())
+        );
+        assert_eq!(s.linux.is_some(), cfg!(target_os = "linux"));
         if let Some(v) = &s.homebrew_version {
             assert!(v.chars().next().unwrap().is_ascii_digit(), "{v}");
         }

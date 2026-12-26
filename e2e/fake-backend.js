@@ -61,6 +61,7 @@
             dhcp_end: '192.168.107.254',
           },
           socket: '/var/run/dev.jellybean.vmnet.shared.default',
+          bridge: null,
           running: true,
         },
       ],
@@ -68,6 +69,7 @@
       homebrew_binary: '/opt/homebrew/Cellar/socket_vmnet/1.2.2/bin/socket_vmnet',
       homebrew_version: '1.2.2',
       brew: '/opt/homebrew/bin/brew',
+      linux: null,
       interfaces: [
         { device: 'en0', name: 'Wi-Fi', ipv4: '192.168.1.20', bridgeable: true, note: null },
         { device: 'en3', name: 'Ethernet', ipv4: null, bridgeable: false, note: 'not connected' },
