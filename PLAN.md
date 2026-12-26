@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M11** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M11.5.1 |
+| Last completed subtask | M11.6.1 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -1015,10 +1015,12 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
   commands return a typed "unsupported" error. Vitest + e2e.
 
 ### M11.6 Packaging
-- [ ] **M11.6.1** Decision doc
+- [x] **M11.6.1** Decision doc
   `docs/decisions/linux-packaging.md`: `.deb` (Depends/Recommends on the QEMU packages), AppImage
   (bundles WebKitGTK, larger and fragile), `.rpm`, Flatpak (rejected: QEMU/KVM inside the sandbox).
   User decides.
+  NOTE: written 2026-12-26 with a measured `.deb` (7.1 MB); recommendation: `.deb` now,
+  AppImage second, `.rpm` when testable, no Flatpak. Waiting for the user's choice.
 - [ ] **M11.6.2** Build the chosen packages
   `npm run tauri build -- --bundles deb` (plus the others chosen), `.desktop` file, icons,
   category. Install on a clean user account, start a VM.
@@ -1341,3 +1343,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.4.3 · reveal on Linux: gdbus FileManager1.ShowItems([file URI]) (percent-encoded, 5 s timeout, off the async runtime) → falls back to xdg-open on the parent; "Show in File Manager" / error text off macOS (fileManagerName), ⌫ label via keyLabel; tests
 2026-12-26 · M11.4.4 · XDG paths: library ~/.local/share/Jellybean/VMs (unchanged code: directories' data dir), preferences now from the config dir → ~/.config/Jellybean/preferences.toml on Linux (same folder as before on macOS, where config dir = data dir); test; manual + architecture list the Linux paths
 2026-12-26 · M11.5.1 · NAT only off macOS: card editor offers NAT (a vmnet mode from a Mac stays, "— macOS only", with a "switch to NAT" note and no setup buttons), hints say "this computer", the start flow skips the vmnet setup dialog, the start error names the problem, vmnet_apply/uninstall/install_binary refuse with InvalidConfig; Preferences → Network text; NAT + runtime port forwards already covered by supervisor_real on Linux; vitest (isMac mocked per suite)
+2026-12-26 · M11.6.1 · docs/decisions/linux-packaging.md: .deb (built as is: 7.1 MB, Depends webkit/gtk only; QEMU deps + description to fix), AppImage (bundled WebKitGTK, ~70–100 MB, libfuse2), .rpm (untested), Flatpak rejected; CI question; asked the user
