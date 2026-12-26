@@ -68,6 +68,7 @@ const found: HostInfo = {
   swtpm: '/opt/homebrew/bin/swtpm',
   kvm: null,
   linux_family: null,
+  flatpak: false,
 }
 
 const missing: HostInfo = {

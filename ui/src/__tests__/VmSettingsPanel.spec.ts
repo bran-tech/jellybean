@@ -415,6 +415,7 @@ describe('settings panel', () => {
       swtpm: '/opt/homebrew/bin/swtpm',
       kvm: null,
       linux_family: null,
+      flatpak: false,
       firmware: { share_dir: '/q', files: [] },
     })
     await mountPanel()

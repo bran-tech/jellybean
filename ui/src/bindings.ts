@@ -637,6 +637,8 @@ export type HostInfo_Deserialize = {
 	cpu_model?: string | null,
 	/**  Which install commands fit this Linux distribution; `None` elsewhere or when unknown. */
 	linux_family?: LinuxFamily | null,
+	/**  Running as a Flatpak: QEMU, firmware and swtpm are part of the app. */
+	flatpak: boolean,
 	/**  At least one `qemu-system-*` binary was found. */
 	qemu_found: boolean,
 	binaries: QemuBinaries_Deserialize,
@@ -673,6 +675,8 @@ export type HostInfo_Serialize = {
 	cpu_model: string | null,
 	/**  Which install commands fit this Linux distribution; `None` elsewhere or when unknown. */
 	linux_family: LinuxFamily | null,
+	/**  Running as a Flatpak: QEMU, firmware and swtpm are part of the app. */
+	flatpak: boolean,
 	/**  At least one `qemu-system-*` binary was found. */
 	qemu_found: boolean,
 	binaries: QemuBinaries_Serialize,

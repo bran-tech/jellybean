@@ -113,6 +113,7 @@
     "swtpm": "/opt/homebrew/bin/swtpm",
     "kvm": null,
     "linux_family": null,
+    "flatpak": false,
     "version": {
       "major": 11,
       "minor": 2,

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Jellybean
+Comment=Run Linux and Windows virtual machines with QEMU
+Exec=jellybean
+Icon=dev.jellybean.app
+Terminal=false
+Categories=System;Emulator;
+Keywords=virtual machine;VM;QEMU;KVM;emulator;
+StartupWMClass=jellybean

@@ -1,0 +1,125 @@
+# Linux CI: lint and test everything, then build the .deb and the Flatpak (M11.6.4).
+# Runs on CircleCI's Ubuntu 24.04 machine image: it has sudo, which the system packages,
+# Playwright's WebKit libraries and flatpak-builder need.
+version: 2.1
+
+orbs:
+  node: circleci/node@7
+
+executors:
+  linux:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
+
+commands:
+  setup:
+    description: System libraries, QEMU, Rust and Node, with Cargo and npm caches.
+    steps:
+      - run:
+          name: System packages (Tauri build libraries; QEMU, firmware and swtpm for the tests)
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends \
+              build-essential pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev \
+              qemu-system-x86 qemu-system-arm qemu-utils ovmf qemu-efi-aarch64 swtpm swtpm-tools
+      - run:
+          name: Rust (stable, with rustfmt and clippy)
+          command: |
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --profile minimal --component rustfmt,clippy
+            echo 'source "$HOME/.cargo/env"' >> "$BASH_ENV"
+      - node/install:
+          node-version: '22.12'
+      - restore_cache:
+          keys:
+            - cargo-v1-{{ arch }}-{{ checksum "Cargo.lock" }}
+            - cargo-v1-{{ arch }}-
+      - restore_cache:
+          keys:
+            - npm-v1-{{ checksum "package-lock.json" }}
+      - run:
+          name: npm ci
+          command: npm ci
+      - save_cache:
+          key: npm-v1-{{ checksum "package-lock.json" }}
+          paths:
+            - ~/.npm
+
+jobs:
+  check:
+    executor: linux
+    steps:
+      - checkout
+      - setup
+      - run:
+          name: Playwright WebKit and its system libraries
+          command: npx playwright install --with-deps webkit
+      - run:
+          name: scripts/check.sh (fmt, clippy, cargo test, eslint, vue-tsc, vitest, Playwright)
+          command: scripts/check.sh
+      - save_cache:
+          key: cargo-v1-{{ arch }}-{{ checksum "Cargo.lock" }}
+          paths:
+            - ~/.cargo/registry
+            - ~/.cargo/git
+            - target
+      - store_artifacts:
+          path: test-results
+          destination: playwright
+
+  build-deb:
+    executor: linux
+    steps:
+      - checkout
+      - setup
+      - run:
+          name: Release build (.deb)
+          command: npm run tauri build -- --bundles deb
+      - run:
+          name: Show the package's control fields
+          command: dpkg-deb -I target/release/bundle/deb/*.deb
+      - store_artifacts:
+          path: target/release/bundle/deb
+          destination: deb
+
+  build-flatpak:
+    executor: linux
+    steps:
+      - checkout
+      - run:
+          name: flatpak-builder and Flathub
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+            flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - restore_cache:
+          keys:
+            - flatpak-v1-{{ checksum "packaging/flatpak/dev.jellybean.app.yml" }}
+            - flatpak-v1-
+      - run:
+          name: Build the Flatpak (QEMU, libslirp, libtpms, swtpm, then Jellybean)
+          no_output_timeout: 60m
+          command: |
+            flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse \
+              --state-dir=.flatpak-builder --repo=flatpak-repo --force-clean \
+              flatpak-build packaging/flatpak/dev.jellybean.app.yml
+            flatpak build-bundle flatpak-repo Jellybean.flatpak dev.jellybean.app
+      - save_cache:
+          key: flatpak-v1-{{ checksum "packaging/flatpak/dev.jellybean.app.yml" }}
+          paths:
+            - .flatpak-builder/cache
+            - .flatpak-builder/downloads
+            - ~/.local/share/flatpak
+      - store_artifacts:
+          path: Jellybean.flatpak
+          destination: flatpak/Jellybean.flatpak
+
+workflows:
+  linux:
+    jobs:
+      - check
+      - build-deb:
+          requires: [check]
+      - build-flatpak:
+          requires: [check]

@@ -43,6 +43,7 @@ function host(over: Partial<HostInfo_Serialize>): HostInfo_Serialize {
     swtpm: '/opt/homebrew/bin/swtpm',
     kvm: null,
     linux_family: null,
+    flatpak: false,
     ...over,
   } as HostInfo_Serialize
 }

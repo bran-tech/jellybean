@@ -46,6 +46,7 @@ describe('setupItems', () => {
     swtpm: '/bin/swtpm',
     kvm: null,
     linux_family: null,
+    flatpak: false,
   } as unknown as HostInfo_Serialize
 
   it('says what is ready', () => {
@@ -110,6 +111,20 @@ describe('setupItems', () => {
       'sudo dnf install edk2-ovmf edk2-aarch64',
     )
     expect(setupItems({ ...host, linux_family: 'arch' })[2]!.command).toBe('sudo pacman -S swtpm')
+  })
+
+  it('has nothing to install inside a Flatpak', () => {
+    const items = setupItems({
+      ...base,
+      os: 'linux',
+      linux_family: null,
+      flatpak: true,
+      qemu_found: false,
+      install_hint: null,
+      swtpm: null,
+    } as HostInfo_Serialize)
+    expect(items.every((i) => i.command === null)).toBe(true)
+    expect(items[0]!.detail).toContain('come with the Flatpak')
   })
 
   it('adds a KVM row on Linux with the fix for each problem', () => {

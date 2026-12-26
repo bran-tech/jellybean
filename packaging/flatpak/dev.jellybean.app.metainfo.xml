@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.jellybean.app</id>
+  <name>Jellybean</name>
+  <summary>Run Linux and Windows virtual machines with QEMU</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="dev.jellybean">
+    <name>Teodor Bran</name>
+  </developer>
+  <description>
+    <p>
+      Jellybean is a desktop manager for QEMU virtual machines. Create ARM and x86 guests from
+      presets, run them natively with KVM or emulated, and use them in a built-in console with
+      clipboard sharing, shared folders and snapshots.
+    </p>
+  </description>
+  <launchable type="desktop-id">dev.jellybean.app.desktop</launchable>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-12-23" />
+  </releases>
+</component>

@@ -42,6 +42,8 @@ pub struct HostInfo {
     pub cpu_model: Option<String>,
     /// Which install commands fit this Linux distribution; `None` elsewhere or when unknown.
     pub linux_family: Option<LinuxFamily>,
+    /// Running as a Flatpak: QEMU, firmware and swtpm are part of the app.
+    pub flatpak: bool,
     /// At least one `qemu-system-*` binary was found.
     pub qemu_found: bool,
     pub binaries: QemuBinaries,
@@ -131,8 +133,12 @@ impl HostInfo {
             }
         }
 
-        let linux_family = super::os::linux_family();
-        let install_hint = if !qemu_found {
+        let flatpak = super::os::in_flatpak();
+        // Inside a Flatpak the sandbox's os-release is the runtime's, and nothing gets installed.
+        let linux_family = (!flatpak).then(super::os::linux_family).flatten();
+        let install_hint = if flatpak {
+            None
+        } else if !qemu_found {
             install_command(&os, linux_family, false)
         } else if !version_supported {
             install_command(&os, linux_family, true)
@@ -146,6 +152,7 @@ impl HostInfo {
             os_description: super::os::os_description(),
             cpu_model: super::os::cpu_model(),
             linux_family,
+            flatpak,
             qemu_found,
             binaries,
             version,

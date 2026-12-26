@@ -16,6 +16,12 @@ pub enum LinuxFamily {
     Arch,
 }
 
+/// True inside a Flatpak sandbox (it always has `/.flatpak-info`): QEMU, its firmware and
+/// swtpm come with the app there, so there is nothing to install with a package manager.
+pub fn in_flatpak() -> bool {
+    cfg!(target_os = "linux") && std::path::Path::new("/.flatpak-info").exists()
+}
+
 /// The family of this Linux host, from `os-release`; `None` elsewhere or when unknown.
 pub fn linux_family() -> Option<LinuxFamily> {
     if !cfg!(target_os = "linux") {

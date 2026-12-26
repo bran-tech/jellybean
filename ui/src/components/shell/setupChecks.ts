@@ -41,6 +41,7 @@ export function packageCommand(
   host: HostInfo_Serialize,
   what: 'qemu' | 'firmware' | 'swtpm',
 ): string | null {
+  if (host.flatpak) return null // Part of the Flatpak: nothing to install.
   if (host.os === 'macos') {
     return {
       qemu: 'brew install qemu',
@@ -115,7 +116,9 @@ export function setupItems(host: HostInfo_Serialize): SetupItem[] {
         title: 'QEMU',
         status: 'missing',
         required: true,
-        detail: `Runs the virtual machines. Jellybean needs QEMU ${min} or later.`,
+        detail: host.flatpak
+          ? 'QEMU should come with the Flatpak. Reinstall Jellybean.'
+          : `Runs the virtual machines. Jellybean needs QEMU ${min} or later.`,
         command: host.install_hint ?? packageCommand(host, 'qemu'),
       }
     : !host.version_supported
@@ -152,7 +155,7 @@ export function setupItems(host: HostInfo_Serialize): SetupItem[] {
           title: 'UEFI firmware',
           status: 'missing',
           required: true,
-          detail: `Missing ${missingFirmware.map((f) => f.file_name).join(', ')}. ARM VMs and UEFI x86 VMs start from it; ${mac ? 'it comes with QEMU' : 'your distribution packages it separately'}.`,
+          detail: `Missing ${missingFirmware.map((f) => f.file_name).join(', ')}. ARM VMs and UEFI x86 VMs start from it; ${mac || host.flatpak ? 'it comes with QEMU' : 'your distribution packages it separately'}.`,
           command: host.qemu_found || !mac ? packageCommand(host, 'firmware') : null,
         }
 
