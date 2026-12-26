@@ -32,7 +32,7 @@ used. Jellybean does not link QEMU, and it does not ship QEMU: see
 
 | Crate | Path | What it holds |
 |---|---|---|
-| `jellybean-core` | `crates/jellybean-core` | Everything testable without a window. `config` (the `VmConfig` model, `vm.toml`, presets, validation), `library` (bundles: create, clone, rename, delete, export/import archives, move the library), `qemu` (config + host facts → QEMU argument vector; pure functions), `runner` (supervisor, run states, pid lock, logs, serial tail, ports, stats, swtpm, CD media), `host` (finding QEMU, version, accelerators, firmware, CPU and memory, swtpm; vmnet sockets, bridgeable interfaces and the managed socket_vmnet daemons in `vmnet_service`, see `docs/decisions/vmnet-service.md`), `disk` (`qemu-img`), `snapshot`, `prefs`, `paths`, `diagnostics` |
+| `jellybean-core` | `crates/jellybean-core` | Everything testable without a window. `config` (the `VmConfig` model, `vm.toml`, presets, validation), `library` (bundles: create, clone, rename, delete, export/import archives, move the library), `qemu` (config + host facts → QEMU argument vector; pure functions), `runner` (supervisor, run states, pid lock, logs, serial tail, ports, stats, swtpm, CD media), `host` (finding QEMU, version, accelerators, firmware, CPU and memory, swtpm; vmnet sockets, bridgeable interfaces and the managed socket_vmnet daemons in `vmnet_service`, see `docs/decisions/vmnet-service.md`; Linux ports in `links` and the bridges in `linux_net`, see `docs/decisions/linux-networking.md`), `disk` (`qemu-img`), `snapshot`, `prefs`, `paths`, `diagnostics` |
 | `jellybean-qmp` | `crates/jellybean-qmp` | Async QMP client on a unix socket: greeting and capabilities, commands with ids, a broadcast of events, typed helpers (`query-status`, `stop`, `cont`, `system_powerdown`, …) |
 | `jellybean` | `src-tauri` | The Tauri app. IPC commands grouped by area (`commands`, `vms`, `prefs`, `network`, `snapshots`, `runner`, `serial`, `terminal`, `windows`), the native menu bar (`menu`), quitting with running VMs (`quit`), shared state (`state`) |
 
@@ -97,9 +97,13 @@ The UI is in `ui/`, written in Vue 3 with the Options API, Pinia stores and Type
   memory. While it is stopped, `qemu-img snapshot` runs on each qcow2 image.
 - **Networking.** Each card in `vm.toml`'s `[[networks]]` becomes one `-netdev`/`-device` pair
   (`net0`, `net1`, …): user-mode NAT with its forwards, or `-netdev stream` on a socket_vmnet unix
-  socket. The socket_vmnet daemons run as root under launchd, outside the app. Preferences →
-  Network installs them through one `osascript … with administrator privileges` call, whose
-  script is built and tested in `host::vmnet_service`. QEMU itself never runs as root.
+  socket (macOS), or `-netdev bridge` on a host bridge through `qemu-bridge-helper` (Linux;
+  `vmnet::HostNet`). The socket_vmnet daemons run as root under launchd, outside the app.
+  Preferences → Network installs them through one `osascript … with administrator privileges`
+  call, whose script is built and tested in `host::vmnet_service`. On Linux the same commands
+  run one `pkexec /bin/sh -c` script from `host::linux_net` (systemd units, dnsmasq, nftables,
+  NetworkManager or networkd; `docs/decisions/linux-networking.md`), and `host::links` reads the
+  ports from `ip -j`. QEMU itself never runs as root.
 - **Long operations** (clone, export, import, library move) run on background tasks and report
   through `OpProgress`.
 
@@ -114,7 +118,7 @@ sit behind `cfg!(target_os)` or `isMac()` in the UI:
 | QEMU search | `PATH`, `/opt/homebrew/bin`, `/usr/local/bin` | `PATH`, `/usr/bin`, `/usr/local/bin`; the Flatpak's `/app/bin` |
 | UEFI firmware | `edk2-*.fd` by name in `<prefix>/share/qemu` | the same, then QEMU's firmware descriptors (`host::firmware`; `/usr/share/qemu/firmware/*.json`) |
 | Install hints | `brew install …` | apt / dnf / pacman from `os-release` (`host::os::linux_family`); none in a Flatpak |
-| Networks | NAT, Shared and Bridged (socket_vmnet) | NAT only (Shared/Bridged: M12) |
+| Networks | NAT, Shared and Bridged (socket_vmnet) | NAT; Shared and Bridged (Ethernet) as host bridges through `qemu-bridge-helper`, set up with pkexec; none in the Flatpak |
 | Menus and keys | the app menu, ⌘ shortcuts | no macOS-only items, Ctrl/Alt/Shift labels, Ctrl+B, F11 (`menu::entries`, `platform.ts`) |
 | Show in Finder / File Manager | `open -R` | D-Bus `FileManager1.ShowItems`, falling back to `xdg-open` |
 | Packages | `.dmg` | `.deb` (depends on the distro's QEMU), Flatpak with its own QEMU (`packaging/flatpak`) |
@@ -129,6 +133,9 @@ under TCG.
   (`$XDG_DATA_HOME`), preferences in `~/.config/Jellybean/preferences.toml` (`$XDG_CONFIG_HOME`).
 - **System-wide (only when Shared/Bridged networks are on):** `/Library/Application Support/Jellybean/vmnet/socket_vmnet`,
   `/Library/LaunchDaemons/dev.jellybean.vmnet.*.plist`, sockets `/var/run/dev.jellybean.vmnet.*`.
+  On Linux: `/etc/systemd/system/jellybean-net-*.service`, `/etc/jellybean/net/`,
+  `/var/lib/jellybean/net/`, `/etc/qemu/jellybean.conf`, and for a bridged port NetworkManager's
+  `jellybean-*` connections or `/etc/systemd/network/05-jellybean-*`.
 - **A VM** is a bundle folder `<name>.jellybean/`:
   - `vm.toml`: configuration, schema-versioned and migrated on load; drive paths are relative.
   - `disks/`

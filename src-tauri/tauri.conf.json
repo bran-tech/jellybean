@@ -46,7 +46,7 @@
     "linux": {
       "deb": {
         "depends": ["qemu-system-x86", "qemu-system-arm", "qemu-utils", "ovmf", "qemu-efi-aarch64"],
-        "recommends": ["swtpm", "swtpm-tools"],
+        "recommends": ["swtpm", "swtpm-tools", "dnsmasq-base", "pkexec"],
         "section": "admin"
       }
     },

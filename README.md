@@ -29,8 +29,9 @@ folders, snapshots, Windows, shortcuts, troubleshooting.
 - Optional, for Windows 11: `brew install swtpm`
 
 On Linux (x86_64; Ubuntu 26.04 is the reference): WebKitGTK 4.1, QEMU 8.2 or later with its UEFI
-firmware (OVMF, AAVMF) and, for Windows 11, swtpm. The `.deb` pulls them all in. KVM needs your
-user in the `kvm` group.
+firmware (OVMF, AAVMF) and, for Windows 11, swtpm. Shared and Bridged networks also need pkexec
+(polkit) and dnsmasq, and Bridged needs NetworkManager or systemd-networkd on a wired port. The
+`.deb` pulls them all in. KVM needs your user in the `kvm` group.
 
 ## Install
 

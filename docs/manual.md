@@ -219,8 +219,8 @@ Each card is one network interface in the guest, in list order. New VMs get one 
 | Network | The guest gets | Setup |
 |---|---|---|
 | **NAT** | Internet and your computer; nothing connects in except port forwards | None |
-| **Shared (vmnet)** | Its own address on a private network your Mac can reach (`192.168.107.x` by default) | Once, in Preferences → Network |
-| **Bridged** | An address from your router, like any computer on your LAN | Once per interface, in Preferences → Network |
+| **Shared** (macOS: **Shared (vmnet)**) | Its own address on a private network your computer can reach (`192.168.107.x` by default) | Once, in Preferences → Network |
+| **Bridged** | An address from your router, like any computer on your LAN | Once per interface, in Preferences → Network. Linux: wired Ethernet only |
 
 ### Port forwards (NAT)
 
@@ -235,8 +235,14 @@ names the port (`lsof -nP -iTCP:2222` shows who has it).
 
 ### Shared and Bridged networks
 
-> 🚧 Planned for M12 on Linux: there, only NAT works for now. A card from a Mac that uses Shared
-> or Bridged says so in Settings → Network; switch it to NAT.
+Both are set up once in **Preferences → Network**, with one password prompt per change. They stay
+on after a restart until you remove them. Then pick **Shared** or **Bridged** for a card in
+Settings → Network, and find the guest's address with `ip addr` in the guest.
+
+Shortcut: a card whose network isn't set up shows **Set up …**, and starting such a VM offers to set
+it up. Both use the same password prompt.
+
+#### On macOS
 
 ![Preferences → Network: socket_vmnet, a shared network and a bridged interface](img/prefs-network.png)
 
@@ -249,18 +255,46 @@ up for you:
 3. Switch on **Bridged to …** for the Mac interfaces you want.
 4. **Apply changes** and enter your password once.
 
-The networks then show **Running** and stay on across restarts until you remove them, or click
-**Remove all…**. Then pick **Shared (vmnet)** or **Bridged** for a card in Settings → Network. Find
-the guest's address with `ip addr` in the guest.
-
-Shortcut: a card whose network isn't set up shows **Set up …**, and starting such a VM offers to set
-it up. Both use the same password prompt.
+The networks then show **Running**. **Remove all…** takes them away again.
 
 What gets installed (and removed by **Remove all…**): a root-owned socket_vmnet copy in
 `/Library/Application Support/Jellybean/vmnet/`, one launch daemon per network in
 `/Library/LaunchDaemons/dev.jellybean.vmnet.*.plist`, sockets in `/var/run/dev.jellybean.vmnet.*`
 and logs in `/var/log/dev.jellybean.vmnet.*.log`. A socket_vmnet started with `brew services` also
 works.
+
+#### On Linux
+
+Shared and Bridged networks are host bridges. Each VM joins one through `qemu-bridge-helper`, which
+comes with QEMU.
+
+1. **Preferences → Network** → **This computer** lists what's needed: pkexec (the password prompt),
+   dnsmasq (addresses on Shared networks), the bridge helper, and NetworkManager or
+   systemd-networkd (for Bridged). If something is missing, the install command is shown; the
+   `.deb` installs everything.
+2. **Add shared network**: names have at most 12 characters on Linux. Subnets work as on macOS.
+3. Switch on **Bridged to Ethernet (…)** for a wired port. Wi‑Fi can't be bridged on Linux; use
+   Shared for a laptop on Wi‑Fi.
+4. **Apply changes** and enter your password once.
+
+While a port is first bridged, it loses its connection for a few seconds: the new bridge
+`jbbr-<port>` takes over its address, with the same MAC, so DHCP gives it the same address. With
+systemd-networkd the bridge always gets its address from DHCP. A static address on the port isn't
+carried over.
+
+What gets installed (and removed by **Remove all…**):
+
+| What | Where |
+|---|---|
+| One systemd unit per network | `/etc/systemd/system/jellybean-net-shared-<name>.service`, `jellybean-net-bridged-<port>.service` |
+| Shared network: bridge `jb-<name>`, dnsmasq and NAT settings | `/etc/jellybean/net/`, leases in `/var/lib/jellybean/net/` |
+| Bridged port: NetworkManager connections or networkd files | `jellybean-br-<port>` / `jellybean-port-<port>`, or `/etc/systemd/network/05-jellybean-*` |
+| Bridges VMs may join | `/etc/qemu/jellybean.conf`, included from `/etc/qemu/bridge.conf` |
+| Bridge helper | made setuid root and runnable by the `kvm` group (Debian/Ubuntu: `dpkg-statoverride`, kept across upgrades). Left as it is by **Remove all…** |
+| Firewall | when Docker, firewalld or ufw is on, rules that let the bridges' traffic through |
+
+Status: `systemctl status 'jellybean-net-*'`. The Flatpak can't set these networks up: use the
+`.deb`, or NAT.
 
 ## Shared folders
 
@@ -402,6 +436,9 @@ folder as a whole. A `vm.toml` that can't be read shows as **Can't open** (hover
 | VM doesn't start or crashes | Read the error or crash panel and the **Logs** tab. For a bug report: **Copy Diagnostics** |
 | "The … network is not set up" / "does not answer" | Preferences → Network: switch it on, or **Check again**. Or use NAT for that card |
 | Password dialog cancelled | Nothing changed; click **Apply changes** again |
+| Linux: "qemu-bridge-helper is not set up" | A QEMU upgrade replaced the helper (outside Debian/Ubuntu). Preferences → Network → **Apply changes** sets it up again |
+| Linux: no password dialog appears | pkexec needs a polkit agent, which desktop sessions have. Over SSH or on a server there is none |
+| Linux: a Shared guest gets no address | `systemctl status jellybean-net-shared-default` shows dnsmasq's error; another DHCP server on the same subnet is a common cause |
 | "This VM has a TPM, but swtpm was not found" | `brew install swtpm` (Linux: `sudo apt install swtpm swtpm-tools`) |
 | Linux: "Emulated" although the CPU has VT-x/AMD-V | The checklist's KVM row says why; usually `sudo usermod -aG kvm $USER`, then log in again |
 | Linux: blank or white window | Start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1 jellybean` (a WebKitGTK/GPU driver issue) |

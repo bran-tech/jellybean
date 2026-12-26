@@ -16,8 +16,14 @@ All notable changes to Jellybean. Versions follow [Semantic Versioning](https://
 - **Desktop:** Ctrl/Alt/Shift shortcut labels, Ctrl+B for the sidebar and F11 for full screen,
   no macOS-only menu items; "Show in File Manager" selects the VM's folder; preferences in
   `~/.config/Jellybean`, VMs in `~/.local/share/Jellybean/VMs`.
-- **Networking:** NAT with port forwards. Shared and Bridged (vmnet) are macOS-only for now and
-  say so instead of offering macOS setup.
+- **Networking:** NAT with port forwards, and **Shared and Bridged networks** set up in
+  Preferences → Network with one password prompt (pkexec). A shared network is a bridge
+  `jb-<name>` with dnsmasq and nftables NAT; a bridged one puts a wired port on a bridge
+  `jbbr-<port>` through NetworkManager or systemd-networkd, keeping its MAC address (Wi‑Fi can't be
+  bridged on Linux). Both are systemd units that come back after a reboot. VMs join through
+  `qemu-bridge-helper` (`-netdev bridge`), made setuid for the `kvm` group. Docker, firewalld and ufw
+  get rules for the bridges. Starting a VM whose network isn't set up offers to set it up. The
+  Flatpak stays NAT only. The `.deb` recommends `dnsmasq-base` and `pkexec`.
 - **Packages:** a `.deb` that depends on the QEMU, firmware and swtpm packages; a Flatpak
   manifest with its own QEMU and swtpm (`packaging/flatpak`); a CircleCI workflow that tests
   and builds both.
