@@ -67,6 +67,7 @@ const found: HostInfo = {
   vmnet: { shared: [], bridged: [] },
   swtpm: '/opt/homebrew/bin/swtpm',
   kvm: null,
+  linux_family: null,
 }
 
 const missing: HostInfo = {
@@ -125,6 +126,18 @@ describe('HostInfo', () => {
     const wrapper = mount(HostView)
     await flushPromises()
     expect(wrapper.find('[data-test="tools"]').text()).toContain('brew install swtpm')
+  })
+
+  it('gives the distribution’s swtpm command on Linux, none for an unknown one', async () => {
+    hostInfo.mockResolvedValue({ ...found, os: 'linux', linux_family: 'fedora', swtpm: null })
+    let wrapper = mount(HostView)
+    await flushPromises()
+    expect(wrapper.get('[data-test="swtpm-missing"]').text()).toContain('sudo dnf install swtpm')
+    setActivePinia(createPinia()) // the store loads the host once
+    hostInfo.mockResolvedValue({ ...found, os: 'linux', linux_family: null, swtpm: null })
+    wrapper = mount(HostView)
+    await flushPromises()
+    expect(wrapper.get('[data-test="swtpm-missing"]').text()).not.toContain('Install with')
   })
 
   it('shows the install command with a Copy button when QEMU is missing', async () => {

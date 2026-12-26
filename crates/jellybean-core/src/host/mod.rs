@@ -19,6 +19,7 @@ pub use binaries::{QemuBinaries, SearchPaths};
 pub use firmware::{FirmwareInfo, FirmwareRole};
 pub use info::{GuestSupport, HostInfo};
 pub use interfaces::HostInterface;
+pub use os::LinuxFamily;
 pub use resources::HostResources;
 pub use version::{QemuVersion, MIN_QEMU_VERSION};
 pub use vmnet::VmnetInfo;

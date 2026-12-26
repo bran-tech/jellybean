@@ -635,6 +635,8 @@ export type HostInfo_Deserialize = {
 	os_description: string,
 	/**  The CPU's name, when the OS reports it. */
 	cpu_model?: string | null,
+	/**  Which install commands fit this Linux distribution; `None` elsewhere or when unknown. */
+	linux_family?: LinuxFamily | null,
 	/**  At least one `qemu-system-*` binary was found. */
 	qemu_found: boolean,
 	binaries: QemuBinaries_Deserialize,
@@ -669,6 +671,8 @@ export type HostInfo_Serialize = {
 	os_description: string,
 	/**  The CPU's name, when the OS reports it. */
 	cpu_model: string | null,
+	/**  Which install commands fit this Linux distribution; `None` elsewhere or when unknown. */
+	linux_family: LinuxFamily | null,
 	/**  At least one `qemu-system-*` binary was found. */
 	qemu_found: boolean,
 	binaries: QemuBinaries_Serialize,
@@ -837,6 +841,15 @@ export type LibraryMovePlan = {
 	/**  Same disk: the move is instant. Otherwise every VM is copied. */
 	same_volume: boolean,
 };
+
+/**  Linux distributions by package manager: what install commands Jellybean shows. */
+export type LinuxFamily = 
+/**  Debian, Ubuntu, Mint, Pop!_OS…: `apt`. */
+"debian" | 
+/**  Fedora, RHEL, CentOS Stream, Rocky, Alma…: `dnf`. */
+"fedora" | 
+/**  Arch, Manjaro, EndeavourOS…: `pacman`. */
+"arch";
 
 /**  One QEMU log of a VM. */
 export type LogFile = LogFile_Serialize | LogFile_Deserialize;

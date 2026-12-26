@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M11** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M11.2.4 |
+| Last completed subtask | M11.2.5 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -959,7 +959,7 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
 - [x] **M11.2.4** Host info on Linux
   OS name and version from `/etc/os-release` (diagnostics, Host info page), CPU model,
   virtualisation flags. Replaces the bare `std::env::consts::OS` fallback in `vms.rs`.
-- [ ] **M11.2.5** Setup checklist & onboarding
+- [x] **M11.2.5** Setup checklist & onboarding
   Linux-specific missing items (QEMU, firmware, swtpm, kvm group) with commands for the
   distro family (from `ID` / `ID_LIKE`: apt, dnf, pacman). No Homebrew text on Linux. Vitest.
 
@@ -1316,3 +1316,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.2.2 · firmware: QEMU firmware descriptors (`<share>/firmware`, /etc/qemu/firmware, /usr/share/qemu/firmware; spec order) fill what the by-name lookup misses, code+vars always from one descriptor, enrolled Secure Boot preferred, SEV/TDX/memory/non-q35 skipped; system dirs via SearchPaths (tests hermetic); on this host all 8 roles resolve. qemu_accepts_args now runs here and found `tpm-tis-device,ppi=off` refused by Ubuntu QEMU 10.2 → ppi=off only under hvf. That test still fails on x86 until M11.2.3 (kvm picked without permission)
 2026-12-26 · M11.2.3 · KvmStatus (ready / no_permission / not_loaded / no_cpu_support / unusable): /dev/kvm must open read-write, vmx/svm flags tell a missing module from a CPU without virtualisation; kvm only offered when ready; HostInfo.kvm (Linux) + a warning with the fix; pick_accel_with_note puts the note in the "emulated" reason (start, preview, adopted VMs); bindings + UI fixtures. qemu_accepts_args passes on this host (x86 under TCG: user not in the kvm group)
 2026-12-26 · M11.2.4 · host::os: os_description (os-release PRETTY_NAME + kernel on Linux; sw_vers moved here from src-tauri for macOS) and cpu_model (/proc/cpuinfo; sysctl on macOS); HostInfo.os_description/cpu_model, shown on Host info and in diagnostics (CPU line); virtualisation flags already covered by KvmStatus; tests + fixtures
+2026-12-26 · M11.2.5 · LinuxFamily (debian/fedora/arch from os-release ID/ID_LIKE) → HostInfo.linux_family and the QEMU install hint; setup checklist: apt/dnf/pacman commands for QEMU, firmware and swtpm, an optional KVM row (no access → usermod -aG kvm, not loaded → modprobe kvm_intel/kvm_amd, off in firmware), "run in a terminal" hint; Host info swtpm hint and Preferences → QEMU search text per OS; vitest

@@ -7,10 +7,10 @@
         <span v-else>Automatic</span>
       </div>
       <span class="tab__hint">
-        Automatic looks in your <code>PATH</code>, then <code>/opt/homebrew/bin</code> and
-        <code>/usr/local/bin</code>. Choose a folder holding <code>qemu-system-aarch64</code>,
-        <code>qemu-system-x86_64</code> and <code>qemu-img</code> to use another QEMU; it is
-        searched first.
+        Automatic looks in your <code>PATH</code>, then <code>{{ fallbackDirs[0] }}</code> and
+        <code>{{ fallbackDirs[1] }}</code>. Choose a folder holding
+        <code>qemu-system-aarch64</code>, <code>qemu-system-x86_64</code> and
+        <code>qemu-img</code> to use another QEMU; it is searched first.
       </span>
       <div class="prefs__actions">
         <MButton data-test="qemu-choose" @click="choose">Choose…</MButton>
@@ -61,6 +61,12 @@ export default defineComponent({
   computed: {
     ...mapState(usePrefsStore, ['prefs', 'error']),
     ...mapState(useVmsStore, ['hostInfo', 'hostLoading', 'hostVersionLabel']),
+    /** Where Automatic looks after PATH (see `default_fallbacks` in host/binaries.rs). */
+    fallbackDirs(): [string, string] {
+      return this.hostInfo && this.hostInfo.os !== 'macos'
+        ? ['/usr/bin', '/usr/local/bin']
+        : ['/opt/homebrew/bin', '/usr/local/bin']
+    },
   },
   methods: {
     ...mapActions(usePrefsStore, { savePrefs: 'update' }),

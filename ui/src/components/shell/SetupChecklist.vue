@@ -39,6 +39,9 @@
         Run the commands in Terminal. No Homebrew yet? Install it from
         <a href="https://brew.sh" target="_blank" rel="noreferrer">brew.sh</a> first.
       </p>
+      <p v-else-if="hasCommands" class="setup__hint" data-test="setup-terminal-hint">
+        Run the commands in a terminal, then click Check again.
+      </p>
       <MButton
         :variant="blocked ? 'primary' : 'secondary'"
         size="sm"
@@ -61,7 +64,8 @@ import { copyText } from '../../format'
 import { setupBlocked, type SetupItem } from './setupChecks'
 
 /**
- * What Jellybean needs from this Mac (QEMU, its UEFI firmware, swtpm for Windows 11), each
+ * What Jellybean needs from this computer (QEMU, its UEFI firmware, KVM on Linux, swtpm for
+ * Windows 11), each
  * with its state and, when missing, the command that installs it. `compact` lists only what
  * is missing.
  */
@@ -87,6 +91,9 @@ export default defineComponent({
     needsBrew(): boolean {
       return this.shown.some((i) => i.status !== 'ok' && i.command?.startsWith('brew '))
     },
+    hasCommands(): boolean {
+      return this.shown.some((i) => i.status !== 'ok' && i.command)
+    },
   },
   methods: {
     tone(item: SetupItem): 'ok' | 'error' | 'optional' {
@@ -95,6 +102,7 @@ export default defineComponent({
     },
     statusLabel(item: SetupItem): string {
       if (item.status === 'ok') return 'Ready'
+      if (item.statusText) return item.statusText
       if (item.status === 'old') return 'Too old'
       return item.required ? 'Missing' : 'Not installed'
     },

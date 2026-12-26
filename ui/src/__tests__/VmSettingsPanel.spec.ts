@@ -385,6 +385,7 @@ describe('settings panel', () => {
       vmnet: { shared: [], bridged: [] },
       swtpm: '/opt/homebrew/bin/swtpm',
       kvm: null,
+      linux_family: null,
       firmware: { share_dir: '/q', files: [] },
     })
     await mountPanel()

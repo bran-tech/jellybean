@@ -103,9 +103,11 @@
             <span :class="info.swtpm ? 'ok-text' : 'warn-text'">{{ info.swtpm ? '✓' : '!' }}</span>
             <code>swtpm</code>
             <span v-if="info.swtpm" class="muted">{{ info.swtpm }}</span>
-            <span v-else class="muted">
-              not found: software TPM for Windows 11 guests. Install with
-              <code>brew install swtpm</code>
+            <span v-else class="muted" data-test="swtpm-missing">
+              not found: software TPM for Windows 11 guests.
+              <template v-if="swtpmCommand">
+                Install with <code>{{ swtpmCommand }}</code>
+              </template>
             </span>
           </li>
         </ul>
@@ -156,6 +158,7 @@ import { useVmsStore } from '../stores/vms'
 import { archLabel, copyText, formatMib } from '../format'
 import PathValue from './PathValue.vue'
 import MButton from './ui/MButton.vue'
+import { packageCommand } from './shell/setupChecks'
 
 export default defineComponent({
   name: 'HostInfo',
@@ -170,6 +173,9 @@ export default defineComponent({
       error: 'hostError',
       versionLabel: 'hostVersionLabel',
     }),
+    swtpmCommand(): string | null {
+      return this.info ? packageCommand(this.info, 'swtpm') : null
+    },
     minVersion(): string {
       const v = this.info?.min_version
       return v ? `${v.major}.${v.minor}` : ''

@@ -8,6 +8,7 @@ use specta::Type;
 use super::accel::{detect_accelerators, is_native, kvm_status, Accel, KvmStatus};
 use super::binaries::{QemuBinaries, SearchPaths};
 use super::firmware::{firmware_for, FirmwareInfo};
+use super::os::LinuxFamily;
 use super::resources::{host_resources, HostResources};
 use super::version::{detect_version, QemuVersion, MIN_QEMU_VERSION};
 use super::vmnet::{self, VmnetInfo};
@@ -39,6 +40,8 @@ pub struct HostInfo {
     pub os_description: String,
     /// The CPU's name, when the OS reports it.
     pub cpu_model: Option<String>,
+    /// Which install commands fit this Linux distribution; `None` elsewhere or when unknown.
+    pub linux_family: Option<LinuxFamily>,
     /// At least one `qemu-system-*` binary was found.
     pub qemu_found: bool,
     pub binaries: QemuBinaries,
@@ -128,10 +131,11 @@ impl HostInfo {
             }
         }
 
+        let linux_family = super::os::linux_family();
         let install_hint = if !qemu_found {
-            install_command(&os, false)
+            install_command(&os, linux_family, false)
         } else if !version_supported {
-            install_command(&os, true)
+            install_command(&os, linux_family, true)
         } else {
             None
         };
@@ -141,6 +145,7 @@ impl HostInfo {
             os,
             os_description: super::os::os_description(),
             cpu_model: super::os::cpu_model(),
+            linux_family,
             qemu_found,
             binaries,
             version,
@@ -187,13 +192,22 @@ fn arch_label(arch: Arch) -> &'static str {
     }
 }
 
-/// The command that installs (or upgrades) QEMU on this OS.
-pub fn install_command(os: &str, upgrade: bool) -> Option<String> {
-    let cmd = match (os, upgrade) {
-        ("macos", false) => "brew install qemu",
-        ("macos", true) => "brew upgrade qemu",
-        ("linux", _) => "sudo apt install qemu-system qemu-utils",
-        ("windows", _) => "winget install SoftwareFreedomConservancy.QEMU",
+/// The command that installs (or upgrades) QEMU on this OS; on Linux, for its distribution
+/// `family` (none for an unknown one).
+pub fn install_command(os: &str, family: Option<LinuxFamily>, upgrade: bool) -> Option<String> {
+    let cmd = match (os, upgrade, family) {
+        ("macos", false, _) => "brew install qemu",
+        ("macos", true, _) => "brew upgrade qemu",
+        ("linux", _, Some(LinuxFamily::Debian)) => {
+            "sudo apt install qemu-system-x86 qemu-system-arm qemu-utils"
+        }
+        ("linux", _, Some(LinuxFamily::Fedora)) => {
+            "sudo dnf install qemu-system-x86 qemu-system-aarch64 qemu-img"
+        }
+        ("linux", _, Some(LinuxFamily::Arch)) => {
+            "sudo pacman -S qemu-system-x86 qemu-system-aarch64 qemu-img"
+        }
+        ("windows", _, _) => "winget install SoftwareFreedomConservancy.QEMU",
         _ => return None,
     };
     Some(cmd.to_string())
@@ -269,6 +283,24 @@ mod tests {
             // Only the host's own architecture can be native.
             assert_eq!(g.native, Some(g.arch) == info.host_arch);
         }
+    }
+
+    #[test]
+    fn install_commands_per_os_and_distribution() {
+        let cmd = |os, family, up| install_command(os, family, up);
+        assert_eq!(
+            cmd("macos", None, true).as_deref(),
+            Some("brew upgrade qemu")
+        );
+        let apt = cmd("linux", Some(LinuxFamily::Debian), false).unwrap();
+        assert!(apt.starts_with("sudo apt install ") && apt.contains("qemu-system-arm"));
+        assert!(cmd("linux", Some(LinuxFamily::Fedora), true)
+            .unwrap()
+            .starts_with("sudo dnf"));
+        assert!(cmd("linux", Some(LinuxFamily::Arch), false)
+            .unwrap()
+            .starts_with("sudo pacman"));
+        assert_eq!(cmd("linux", None, false), None);
     }
 
     #[test]

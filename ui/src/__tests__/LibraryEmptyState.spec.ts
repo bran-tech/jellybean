@@ -45,6 +45,7 @@ describe('setupItems', () => {
     firmware: { share_dir: '/fw', files: [] },
     swtpm: '/bin/swtpm',
     kvm: null,
+    linux_family: null,
   } as unknown as HostInfo_Serialize
 
   it('says what is ready', () => {
@@ -67,11 +68,65 @@ describe('setupItems', () => {
     expect(old[0]).toMatchObject({ status: 'old', command: 'brew upgrade qemu' })
     expect(old[0]!.detail).toContain('8.2.1 is too old')
     expect(setupBlocked(old)).toBe(true)
-    const linux = setupItems({ ...base, os: 'linux', qemu_found: false, swtpm: null })
+    const linux = setupItems({
+      ...base,
+      os: 'linux',
+      qemu_found: false,
+      install_hint: null,
+      swtpm: null,
+    })
     expect(linux[0]).toMatchObject({ status: 'missing', command: null })
     expect(linux[2]).toMatchObject({ status: 'missing', required: false, command: null })
     // Only the optional swtpm missing: VMs can still run.
     expect(setupBlocked(setupItems({ ...base, swtpm: null }))).toBe(false)
+  })
+
+  it('uses the Linux distribution’s package manager', () => {
+    const missingFw = [
+      {
+        arch: 'x86_64',
+        role: 'code',
+        file_name: 'edk2-x86_64-code.fd',
+        path: null,
+        optional: false,
+      },
+    ]
+    const host = {
+      ...base,
+      os: 'linux',
+      qemu_found: false,
+      install_hint: null,
+      swtpm: null,
+      firmware: { share_dir: null, files: missingFw },
+    } as unknown as HostInfo_Serialize
+    const ubuntu = setupItems({ ...host, linux_family: 'debian' })
+    expect(ubuntu.map((i) => i.command)).toEqual([
+      'sudo apt install qemu-system-x86 qemu-system-arm qemu-utils',
+      'sudo apt install ovmf qemu-efi-aarch64',
+      'sudo apt install swtpm swtpm-tools',
+    ])
+    expect(ubuntu[1]!.detail).toContain('packages it separately')
+    expect(setupItems({ ...host, linux_family: 'fedora' })[1]!.command).toBe(
+      'sudo dnf install edk2-ovmf edk2-aarch64',
+    )
+    expect(setupItems({ ...host, linux_family: 'arch' })[2]!.command).toBe('sudo pacman -S swtpm')
+  })
+
+  it('adds a KVM row on Linux with the fix for each problem', () => {
+    const linux = { ...base, os: 'linux', linux_family: 'debian' as const }
+    const kvm = (k: Parameters<typeof setupItems>[0]['kvm'], cpu = 'Intel Core i7') =>
+      setupItems({ ...linux, kvm: k, cpu_model: cpu }).find((i) => i.id === 'kvm')
+    expect(kvm(null)).toBeUndefined()
+    expect(kvm('ready')).toMatchObject({ status: 'ok', required: false, command: null })
+    expect(kvm('no_permission')).toMatchObject({
+      statusText: 'No access',
+      command: 'sudo usermod -aG kvm $USER',
+    })
+    expect(kvm('not_loaded')!.command).toBe('sudo modprobe kvm_intel')
+    expect(kvm('not_loaded', 'AMD Ryzen 7 7840U')!.command).toBe('sudo modprobe kvm_amd')
+    expect(kvm('no_cpu_support')).toMatchObject({ statusText: 'Off', command: null })
+    // KVM is optional: VMs still run emulated.
+    expect(setupBlocked(setupItems({ ...linux, kvm: 'no_permission' }))).toBe(false)
   })
 })
 

@@ -1,4 +1,56 @@
-//! The host operating system and CPU, in words for the Host info page and bug reports.
+//! The host operating system and CPU, in words for the Host info page and bug reports,
+//! and the Linux distribution family (for install commands).
+
+use serde::Serialize;
+use specta::Type;
+
+/// Linux distributions by package manager: what install commands Jellybean shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LinuxFamily {
+    /// Debian, Ubuntu, Mint, Pop!_OS…: `apt`.
+    Debian,
+    /// Fedora, RHEL, CentOS Stream, Rocky, Alma…: `dnf`.
+    Fedora,
+    /// Arch, Manjaro, EndeavourOS…: `pacman`.
+    Arch,
+}
+
+/// The family of this Linux host, from `os-release`; `None` elsewhere or when unknown.
+pub fn linux_family() -> Option<LinuxFamily> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let text = ["/etc/os-release", "/usr/lib/os-release"]
+        .iter()
+        .find_map(|p| std::fs::read_to_string(p).ok())?;
+    linux_family_from(&text)
+}
+
+/// The family from `os-release` text: `ID`, then each `ID_LIKE` entry.
+pub fn linux_family_from(os_release: &str) -> Option<LinuxFamily> {
+    let field = |key: &str| {
+        os_release
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .find(|(k, _)| k.trim() == key)
+            .map(|(_, v)| {
+                v.trim()
+                    .trim_matches(|c| c == '"' || c == '\'')
+                    .to_lowercase()
+            })
+            .unwrap_or_default()
+    };
+    let (id, like) = (field("ID"), field("ID_LIKE"));
+    std::iter::once(id.as_str())
+        .chain(like.split_whitespace())
+        .find_map(|id| match id {
+            "debian" | "ubuntu" => Some(LinuxFamily::Debian),
+            "fedora" | "rhel" | "centos" => Some(LinuxFamily::Fedora),
+            "arch" => Some(LinuxFamily::Arch),
+            _ => None,
+        })
+}
 
 /// E.g. "macOS 26.2 (25C56)" or "Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)"; the bare
 /// OS name when nothing better is known.
@@ -106,6 +158,27 @@ mod tests {
         assert_eq!(linux_description(Some("NAME=Gentoo\n"), None), "Gentoo");
         assert_eq!(linux_description(None, Some("6.1")), "Linux (Linux 6.1)");
         assert_eq!(linux_description(Some("# nothing\n"), Some("")), "Linux");
+    }
+
+    #[test]
+    fn families_from_id_and_id_like() {
+        use LinuxFamily::*;
+        let cases = [
+            ("ID=ubuntu\nID_LIKE=debian\n", Some(Debian)),
+            ("ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n", Some(Debian)),
+            ("ID=fedora\n", Some(Fedora)),
+            (
+                "ID=\"rocky\"\nID_LIKE=\"rhel centos fedora\"\n",
+                Some(Fedora),
+            ),
+            ("ID=arch\n", Some(Arch)),
+            ("ID=manjaro\nID_LIKE=arch\n", Some(Arch)),
+            ("ID=opensuse-tumbleweed\nID_LIKE=\"opensuse suse\"\n", None),
+            ("", None),
+        ];
+        for (text, want) in cases {
+            assert_eq!(linux_family_from(text), want, "{text}");
+        }
     }
 
     #[test]

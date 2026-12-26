@@ -112,6 +112,7 @@
     },
     "swtpm": "/opt/homebrew/bin/swtpm",
     "kvm": null,
+    "linux_family": null,
     "version": {
       "major": 11,
       "minor": 2,
