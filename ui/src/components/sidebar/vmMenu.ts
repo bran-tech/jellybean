@@ -1,5 +1,6 @@
 import type { MenuItem } from '../ui/MMenu.vue'
 import type { DotState } from '../ui/MStatusDot.vue'
+import { fileManagerName, keyLabel } from '../../platform'
 
 export type VmAction =
   | 'start'
@@ -37,11 +38,17 @@ export function vmMenuItems(state: DotState, external = false): MenuItem[] {
     { id: 'attachIso', label: 'Attach ISO…', disabled: !stopped },
     { id: 'importDisk', label: 'Import Disk…', disabled: !stopped },
     { id: 'export', label: 'Export…', disabled: !stopped },
-    { id: 'finder', label: 'Show in Finder' },
+    { id: 'finder', label: `Show in ${fileManagerName()}` },
     { id: 'sep2', separator: true },
     external
       ? { id: 'forget', label: 'Remove from Jellybean…', danger: true, disabled: !stopped }
-      : { id: 'delete', label: 'Move to Trash…', danger: true, disabled: !stopped, shortcut: '⌫' },
+      : {
+          id: 'delete',
+          label: 'Move to Trash…',
+          danger: true,
+          disabled: !stopped,
+          shortcut: keyLabel('⌫'),
+        },
   ]
 }
 

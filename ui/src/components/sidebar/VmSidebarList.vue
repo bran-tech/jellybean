@@ -111,6 +111,7 @@ import { useToastsStore } from '../../stores/toasts'
 import { brokenExternalMenuItems, vmMenuItems, type VmAction } from './vmMenu'
 import VmListItem from './VmListItem.vue'
 import { SORT_LABELS, filterAndSort, type VmRow, type VmSort } from './vmListModel'
+import { fileManagerName } from '../../platform'
 
 /** The sidebar's VM list with search and sort. The selected VM is the one in the route (`/vm/:id`). */
 export default defineComponent({
@@ -326,7 +327,9 @@ export default defineComponent({
           await chooseAndExport(id, row.name)
           break
         case 'finder':
-          await attempt(`Could not show ${row.name} in Finder`, () => this.showInFinder(id))
+          await attempt(`Could not show ${row.name} in ${fileManagerName()}`, () =>
+            this.showInFinder(id),
+          )
           break
         case 'delete':
           this.deleting = row

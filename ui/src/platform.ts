@@ -23,6 +23,11 @@ export function keyLabel(macKeys: string, mac: boolean = isMac()): string {
   return key ? [...parts, key].join('+') : parts.join('+')
 }
 
+/** The system file manager's name, for "Show in …": Finder on macOS. */
+export function fileManagerName(mac: boolean = isMac()): string {
+  return mac ? 'Finder' : 'File Manager'
+}
+
 /** Label prefix of a VM's console window (its screen; see `src-tauri/src/windows.rs`). */
 export const CONSOLE_WINDOW_PREFIX = 'console-'
 

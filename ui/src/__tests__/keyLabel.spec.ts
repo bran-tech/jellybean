@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { keyLabel } from '../platform'
+import { fileManagerName, keyLabel } from '../platform'
+import { vmMenuItems } from '../components/sidebar/vmMenu'
 import ShortcutsDialog from '../components/shell/ShortcutsDialog.vue'
 
 describe('keyLabel', () => {
@@ -52,5 +53,17 @@ describe('ShortcutsDialog', () => {
     expect(mac).toContain('⌘K')
     expect(mac).toContain('⌃⌘S')
     expect(mac).not.toContain('F11')
+  })
+})
+
+describe('file manager name', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('is Finder on macOS only, also in the VM menu', () => {
+    expect(fileManagerName(true)).toBe('Finder')
+    expect(fileManagerName(false)).toBe('File Manager')
+    vi.stubGlobal('navigator', { ...navigator, userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })
+    const item = vmMenuItems('stopped').find((i) => i.id === 'finder')
+    expect(item?.label).toBe('Show in File Manager')
   })
 })

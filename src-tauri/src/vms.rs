@@ -657,11 +657,13 @@ pub async fn vm_drives(state: State<'_, AppState>, id: Uuid) -> Result<Vec<Drive
         .await
 }
 
-/// Shows the VM's bundle in Finder (Explorer / the file manager elsewhere).
+/// Shows the VM's bundle in Finder (Explorer, or the file manager on Linux).
 #[tauri::command]
 pub async fn show_vm_in_finder(state: State<'_, AppState>, id: Uuid) -> Result<()> {
     let path = state.run(move |lib| Ok(lib.get(id)?.path)).await?;
-    reveal(&path)
+    tauri::async_runtime::spawn_blocking(move || reveal(&path))
+        .await
+        .map_err(|e| Error::Busy(format!("Could not open the file manager: {e}")))?
 }
 
 /// Opens the VM's newest QEMU log in the default text viewer.
@@ -732,31 +734,75 @@ fn open_file(path: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
-/// Opens the system file manager with `path` selected (argument vector, no shell).
+/// Opens the system file manager with `path` selected (argument vector, no shell). On
+/// Linux through the freedesktop `FileManager1.ShowItems` D-Bus call (Files, Dolphin,
+/// Nemo… select the item), else `xdg-open` on its parent folder.
 fn reveal(path: &std::path::Path) -> Result<()> {
     use std::process::Command;
     #[cfg(target_os = "macos")]
-    let mut cmd = {
-        let mut c = Command::new("open");
-        c.arg("-R").arg(path);
-        c
-    };
+    {
+        Command::new("open").arg("-R").arg(path).spawn()?;
+    }
     #[cfg(target_os = "windows")]
-    let mut cmd = {
+    {
         let mut arg = std::ffi::OsString::from("/select,");
         arg.push(path);
-        let mut c = Command::new("explorer");
-        c.arg(arg);
-        c
-    };
+        Command::new("explorer").arg(arg).spawn()?;
+    }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let mut cmd = {
-        let mut c = Command::new("xdg-open");
-        c.arg(path.parent().unwrap_or(path));
-        c
-    };
-    cmd.spawn()?;
+    {
+        let shown = Command::new("gdbus")
+            .args(show_items_args(path))
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if !shown {
+            Command::new("xdg-open")
+                .arg(path.parent().unwrap_or(path))
+                .spawn()?;
+        }
+    }
     Ok(())
+}
+
+/// `gdbus` arguments for `org.freedesktop.FileManager1.ShowItems([uri], "")`.
+#[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
+fn show_items_args(path: &std::path::Path) -> Vec<String> {
+    let uri = file_uri(path).replace('\\', "\\\\").replace('\'', "\\'");
+    [
+        "call",
+        "--session",
+        "--timeout",
+        "5",
+        "--dest",
+        "org.freedesktop.FileManager1",
+        "--object-path",
+        "/org/freedesktop/FileManager1",
+        "--method",
+        "org.freedesktop.FileManager1.ShowItems",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .chain([format!("['{uri}']"), "''".to_owned()])
+    .collect()
+}
+
+/// A `file://` URI for an absolute path: every byte outside RFC 3986's unreserved set and
+/// `/` percent-encoded.
+#[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
+fn file_uri(path: &std::path::Path) -> String {
+    use std::fmt::Write;
+    let mut out = String::from("file://");
+    for b in path.as_os_str().as_encoded_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                out.push(*b as char)
+            }
+            _ => {
+                let _ = write!(out, "%{b:02X}");
+            }
+        }
+    }
+    out
 }
 
 pub(crate) fn tools() -> Tools {
@@ -789,6 +835,19 @@ pub(crate) fn limits_for(root: &std::path::Path) -> HostLimits {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_uris_are_percent_encoded() {
+        let p = std::path::Path::new("/home/a b/Ünï's VM.jellybean");
+        assert_eq!(
+            file_uri(p),
+            "file:///home/a%20b/%C3%9Cn%C3%AF%27s%20VM.jellybean"
+        );
+        let args = show_items_args(p);
+        assert_eq!(args[0], "call");
+        assert_eq!(args[args.len() - 2], format!("['{}']", file_uri(p)));
+        assert_eq!(args.last().unwrap(), "''");
+    }
 
     #[test]
     fn preset_command_suggests_disk_size() {
