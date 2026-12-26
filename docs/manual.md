@@ -368,8 +368,8 @@ Also in the app: **Help → Keyboard Shortcuts** (⌘/).
 
 ## Where VMs are stored
 
-Each VM is a folder in `~/Library/Application Support/Jellybean/VMs/` (or the folder set in
-Preferences → Library):
+Each VM is a folder in `~/Library/Application Support/Jellybean/VMs/` on macOS,
+`~/.local/share/Jellybean/VMs/` on Linux (or the folder set in Preferences → Library):
 
 ```
 My Debian.jellybean/

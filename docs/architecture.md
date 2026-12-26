@@ -106,7 +106,8 @@ The UI is in `ui/`, written in Vue 3 with the Options API, Pinia stores and Type
 ## Files
 
 - **App data:** `~/Library/Application Support/Jellybean/`, holding `preferences.toml` and the
-  default library `VMs/`.
+  default library `VMs/`. On Linux (XDG): the library in `~/.local/share/Jellybean/VMs/`
+  (`$XDG_DATA_HOME`), preferences in `~/.config/Jellybean/preferences.toml` (`$XDG_CONFIG_HOME`).
 - **System-wide (only when Shared/Bridged networks are on):** `/Library/Application Support/Jellybean/vmnet/socket_vmnet`,
   `/Library/LaunchDaemons/dev.jellybean.vmnet.*.plist`, sockets `/var/run/dev.jellybean.vmnet.*`.
 - **A VM** is a bundle folder `<name>.jellybean/`:
