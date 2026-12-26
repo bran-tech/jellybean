@@ -337,6 +337,11 @@ export default defineComponent({
           return
         case 'view.sidebar':
           return this.toggleSidebar()
+        case 'view.fullscreen': {
+          // Off macOS (F11): the window itself goes full screen.
+          const win = getCurrentWindow()
+          return win.setFullscreen(!(await win.isFullscreen()))
+        }
         case 'help.shortcuts':
           this.shortcutsOpen = true
           return

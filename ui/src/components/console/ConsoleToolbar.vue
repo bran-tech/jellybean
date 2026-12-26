@@ -37,7 +37,7 @@
         data-test="ctrl-alt-del"
         @click="$emit('ctrlAltDel')"
       >
-        <span class="console-toolbar__text">⌃⌥⌦</span>
+        <span class="console-toolbar__text">{{ keys.ctrlAltDel }}</span>
       </MIconButton>
       <MIconButton
         label="Send keys"
@@ -76,11 +76,11 @@
     </div>
     <span class="console-toolbar__sep" aria-hidden="true" />
     <span v-if="captured" class="console-toolbar__hint" data-test="release-hint">
-      Press ⌃⌥ to release the mouse
+      Press {{ keys.release }} to release the mouse
     </span>
     <MIconButton
       v-else
-      label="Capture mouse (release with ⌃⌥)"
+      :label="`Capture mouse (release with ${keys.release})`"
       size="sm"
       :disabled="!screen"
       data-test="capture"
@@ -202,6 +202,7 @@ import MMenu, { type MenuItem } from '../ui/MMenu.vue'
 import { call } from '../../api'
 import { commands } from '../../bindings'
 import { attempt } from '../../notify'
+import { keyLabel } from '../../platform'
 import { useConsoleStore } from '../../stores/console'
 import { useLayoutStore } from '../../stores/layout'
 import { useToastsStore } from '../../stores/toasts'
@@ -268,6 +269,10 @@ export default defineComponent({
     }
   },
   computed: {
+    /** Key labels as this platform spells them. */
+    keys(): { ctrlAltDel: string; release: string } {
+      return { ctrlAltDel: keyLabel('⌃⌥⌦'), release: keyLabel('⌃⌥') }
+    },
     ...mapState(useConsoleStore, ['scale', 'fullscreen']),
     active(): boolean {
       return isActive(this.state)

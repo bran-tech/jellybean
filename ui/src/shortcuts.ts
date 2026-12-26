@@ -2,8 +2,11 @@
 // (src-tauri/src/menu.rs) and the in-page handlers implement them.
 
 export interface Shortcut {
+  /** As on a Mac; see `keyLabel` for other platforms. */
   keys: string
   action: string
+  /** The keys off macOS when they are not just the Mac ones spelled out. */
+  otherKeys?: string
 }
 
 export const SHORTCUT_GROUPS: { title: string; items: Shortcut[] }[] = [
@@ -15,7 +18,7 @@ export const SHORTCUT_GROUPS: { title: string; items: Shortcut[] }[] = [
       { keys: '⌘O', action: 'Import an exported VM' },
       { keys: '⇧⌘O', action: 'Add an existing VM folder' },
       { keys: '⌘,', action: 'Preferences' },
-      { keys: '⌃⌘S', action: 'Show or hide the sidebar' },
+      { keys: '⌃⌘S', action: 'Show or hide the sidebar', otherKeys: 'Ctrl+B' },
       { keys: '⌘/', action: 'This list' },
       { keys: '⌘W', action: 'Close the window' },
       { keys: '⌘Q', action: 'Quit' },
@@ -44,7 +47,7 @@ export const SHORTCUT_GROUPS: { title: string; items: Shortcut[] }[] = [
     title: 'Console window',
     items: [
       { keys: '⌃⌥', action: 'Release the mouse and keyboard' },
-      { keys: '⌃⌘F', action: 'Full screen' },
+      { keys: '⌃⌘F', action: 'Full screen', otherKeys: 'F11' },
     ],
   },
 ]

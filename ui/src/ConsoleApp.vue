@@ -382,6 +382,10 @@ export default defineComponent({
         case 'vm.settings':
           await useLayoutStore().openSettings(this.vmId)
           break
+        case 'view.fullscreen':
+          // Off macOS (F11): the same full screen as the toolbar's button.
+          useConsoleStore().setFullscreen(!this.fullscreen)
+          break
         default:
           break
       }

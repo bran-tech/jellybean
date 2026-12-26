@@ -38,8 +38,10 @@ pub enum Entry {
     /// One of ours: `id`, label and an optional accelerator.
     Item(&'static str, &'static str, Option<&'static str>),
     Separator,
-    /// A macOS standard item.
+    /// A standard item (some exist on macOS only: [`Standard::mac_only`]).
     Standard(Standard),
+    /// One of ours that only Linux and Windows get (macOS has a standard item instead).
+    OffMac(&'static str, &'static str, Option<&'static str>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,7 +65,68 @@ pub enum Standard {
     BringAllToFront,
 }
 
-use Entry::{Item, Separator as Sep, Standard as Std};
+impl Standard {
+    /// Items of the macOS menu bar that GTK and Windows menus don't have (or that do
+    /// nothing there).
+    pub fn mac_only(self) -> bool {
+        matches!(
+            self,
+            Standard::Services
+                | Standard::Hide
+                | Standard::HideOthers
+                | Standard::ShowAll
+                | Standard::Zoom
+                | Standard::BringAllToFront
+                | Standard::Fullscreen
+        )
+    }
+}
+
+/// Shortcuts that differ off macOS: ⌃⌘S has no Ctrl-only twin (Ctrl+Ctrl+S would be
+/// Ctrl+S, which saves in Settings).
+const OFF_MAC_ACCELERATORS: &[(&str, &str)] = &[("view.sidebar", "Ctrl+B")];
+
+/// What the menu bar shows on macOS (`mac`) or elsewhere: our items with their
+/// platform's shortcut, and the standard items that platform has.
+pub fn entries(mac: bool) -> Vec<(&'static str, Vec<Entry>)> {
+    MENUS
+        .iter()
+        .map(|(title, list)| {
+            let shown = list
+                .iter()
+                .filter_map(|e| match *e {
+                    Std(s) if mac || !s.mac_only() => Some(*e),
+                    Std(_) => None,
+                    OffMac(..) if mac => None,
+                    OffMac(id, label, accel) => Some(Item(id, label, accel)),
+                    Item(id, label, accel) if !mac => {
+                        let off_mac = OFF_MAC_ACCELERATORS.iter().find(|(i, _)| *i == id);
+                        Some(Item(id, label, off_mac.map(|(_, a)| *a).or(accel)))
+                    }
+                    other => Some(other),
+                })
+                .collect::<Vec<_>>();
+            (*title, without_stray_separators(shown))
+        })
+        .collect()
+}
+
+/// Drops separators at either end and doubled ones (left by removed items).
+fn without_stray_separators(list: Vec<Entry>) -> Vec<Entry> {
+    let mut out: Vec<Entry> = Vec::new();
+    for e in list {
+        if e == Sep && out.last().is_none_or(|l| *l == Sep) {
+            continue;
+        }
+        out.push(e);
+    }
+    if out.last() == Some(&Sep) {
+        out.pop();
+    }
+    out
+}
+
+use Entry::{Item, OffMac, Separator as Sep, Standard as Std};
 
 /// The menu bar, menu by menu. The first menu is the app menu on macOS.
 pub const MENUS: &[(&str, &[Entry])] = &[
@@ -128,6 +191,7 @@ pub const MENUS: &[(&str, &[Entry])] = &[
             Item("view.sidebar", "Toggle Sidebar", Some("CmdOrCtrl+Ctrl+S")),
             Sep,
             Std(Standard::Fullscreen),
+            OffMac("view.fullscreen", "Full Screen", Some("F11")),
         ],
     ),
     (
@@ -149,12 +213,13 @@ pub const MENUS: &[(&str, &[Entry])] = &[
 ];
 
 /// The window a menu action goes to: VM actions go to the focused console window, so they
-/// act on its VM; everything else goes to the main window.
+/// act on its VM; Full Screen to the focused window; everything else to the main window.
 pub fn target_window(action: &str, focused: Option<&str>) -> String {
     match focused {
         Some(label) if action.starts_with("vm.") && label.starts_with(CONSOLE_PREFIX) => {
             label.to_string()
         }
+        Some(label) if action == "view.fullscreen" => label.to_string(),
         _ => MAIN_LABEL.to_string(),
     }
 }
@@ -201,9 +266,10 @@ fn standard(app: &AppHandle, s: Standard) -> tauri::Result<PredefinedMenuItem<Wr
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let mut vm_items = Vec::new();
     let mut submenus = Vec::new();
-    for (title, entries) in MENUS {
+    let layout = entries(cfg!(target_os = "macos"));
+    for (title, list) in &layout {
         let mut items: Vec<Box<dyn IsMenuItem<Wry>>> = Vec::new();
-        for entry in *entries {
+        for entry in list {
             match *entry {
                 Item(id, label, accel) => {
                     let mut b = MenuItemBuilder::with_id(id, label);
@@ -219,6 +285,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
                 }
                 Sep => items.push(Box::new(PredefinedMenuItem::separator(app)?)),
                 Std(s) => items.push(Box::new(standard(app, s)?)),
+                OffMac(..) => unreachable!("entries() turns these into items"),
             }
         }
         let refs: Vec<&dyn IsMenuItem<Wry>> = items.iter().map(|i| i.as_ref()).collect();
@@ -234,7 +301,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         if !MENUS
             .iter()
             .flat_map(|(_, e)| e.iter())
-            .any(|e| matches!(e, Item(id, ..) if *id == action))
+            .any(|e| matches!(e, Item(id, ..) | OffMac(id, ..) if *id == action))
         {
             return; // A standard item: the system handled it.
         }
@@ -287,35 +354,69 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    fn items() -> impl Iterator<Item = (&'static str, &'static str, Option<&'static str>)> {
-        MENUS
-            .iter()
-            .flat_map(|(_, e)| e.iter())
-            .filter_map(|e| match *e {
+    fn items(mac: bool) -> Vec<(&'static str, &'static str, Option<&'static str>)> {
+        entries(mac)
+            .into_iter()
+            .flat_map(|(_, e)| e)
+            .filter_map(|e| match e {
                 Item(id, label, accel) => Some((id, label, accel)),
                 _ => None,
             })
+            .collect()
     }
 
     #[test]
     fn ids_and_shortcuts_are_unique() {
-        let mut ids = HashSet::new();
-        let mut accels = HashSet::new();
-        for (id, _, accel) in items() {
-            assert!(ids.insert(id), "duplicate id {id}");
-            if let Some(a) = accel {
-                assert!(accels.insert(a), "duplicate shortcut {a}");
+        for mac in [true, false] {
+            let mut ids = HashSet::new();
+            let mut accels = HashSet::new();
+            for (id, _, accel) in items(mac) {
+                assert!(ids.insert(id), "duplicate id {id}");
+                if let Some(a) = accel {
+                    // CmdOrCtrl is Ctrl off macOS: compare what the keyboard sees.
+                    let a = if mac {
+                        a.to_owned()
+                    } else {
+                        a.replace("CmdOrCtrl", "Ctrl")
+                    };
+                    assert!(mac || !a.contains("Ctrl+Ctrl"), "{id}: {a}");
+                    assert!(
+                        accels.insert(a.clone()),
+                        "duplicate shortcut {a} (mac: {mac})"
+                    );
+                }
+            }
+            // The plan's menus are there.
+            for want in ["file.new", "file.import", "vm.start", "vm.stop", "vm.pause"] {
+                assert!(ids.contains(want), "{want}");
+            }
+            let titles: Vec<_> = entries(mac).iter().map(|(t, _)| *t).collect();
+            assert_eq!(
+                titles,
+                ["Jellybean", "File", "Edit", "VM", "View", "Window", "Help"]
+            );
+        }
+    }
+
+    #[test]
+    fn off_macos_the_menus_have_no_mac_only_items() {
+        let linux = entries(false);
+        for (title, list) in &linux {
+            assert!(!list.is_empty(), "{title} is empty");
+            assert_ne!(list.first(), Some(&Sep), "{title}");
+            assert_ne!(list.last(), Some(&Sep), "{title}");
+            for e in list {
+                assert!(!matches!(e, Std(s) if s.mac_only()), "{title}: {e:?}");
+                assert!(!matches!(e, OffMac(..)), "{title}: {e:?}");
             }
         }
-        // The plan's menus are there.
-        for want in ["file.new", "file.import", "vm.start", "vm.stop", "vm.pause"] {
-            assert!(ids.contains(want), "{want}");
-        }
-        let titles: Vec<_> = MENUS.iter().map(|(t, _)| *t).collect();
-        assert_eq!(
-            titles,
-            ["Jellybean", "File", "Edit", "VM", "View", "Window", "Help"]
-        );
+        let linux_items = items(false);
+        assert!(linux_items.contains(&("view.fullscreen", "Full Screen", Some("F11"))));
+        assert!(linux_items.contains(&("view.sidebar", "Toggle Sidebar", Some("Ctrl+B"))));
+        // macOS keeps its own.
+        assert!(!items(true).iter().any(|(id, ..)| *id == "view.fullscreen"));
+        let mac_view = &entries(true)[4].1;
+        assert!(mac_view.contains(&Std(Standard::Fullscreen)));
     }
 
     #[test]
@@ -325,5 +426,7 @@ mod tests {
         assert_eq!(target_window("file.new", Some(&console)), MAIN_LABEL);
         assert_eq!(target_window("vm.start", Some(MAIN_LABEL)), MAIN_LABEL);
         assert_eq!(target_window("vm.start", None), MAIN_LABEL);
+        assert_eq!(target_window("view.fullscreen", Some(&console)), console);
+        assert_eq!(target_window("view.fullscreen", None), MAIN_LABEL);
     }
 }

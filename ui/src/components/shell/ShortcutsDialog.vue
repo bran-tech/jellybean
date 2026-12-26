@@ -11,7 +11,7 @@
         <dl class="shortcuts__list">
           <template v-for="item in group.items" :key="item.keys">
             <dt class="shortcuts__keys">
-              <kbd>{{ item.keys }}</kbd>
+              <kbd>{{ label(item) }}</kbd>
             </dt>
             <dd class="shortcuts__action">{{ item.action }}</dd>
           </template>
@@ -24,7 +24,8 @@
 <script lang="ts">
 import { defineComponent } from 'vue'
 import MDialog from '../ui/MDialog.vue'
-import { SHORTCUT_GROUPS } from '../../shortcuts'
+import { SHORTCUT_GROUPS, type Shortcut } from '../../shortcuts'
+import { isMac, keyLabel } from '../../platform'
 
 /** Help → Keyboard Shortcuts: every shortcut, grouped. */
 export default defineComponent({
@@ -37,7 +38,13 @@ export default defineComponent({
     'update:open': (value: boolean) => typeof value === 'boolean',
   },
   data() {
-    return { groups: SHORTCUT_GROUPS }
+    return { groups: SHORTCUT_GROUPS, mac: isMac() }
+  },
+  methods: {
+    /** The keys as this platform spells them. */
+    label(item: Shortcut): string {
+      return !this.mac && item.otherKeys ? item.otherKeys : keyLabel(item.keys, this.mac)
+    },
   },
 })
 </script>

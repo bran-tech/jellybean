@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M11** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M11.3.3 |
+| Last completed subtask | M11.4.2 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -989,10 +989,14 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
   NOTE: already system decorations + tinted strip: the overlay title bar, hidden title and
   traffic-light gap are `cfg(target_os = "macos")` / `isMac()` only. No display in the agent's
   session (SSH, no X/Wayland, no Xvfb): the GNOME screenshot is part of the M11 review.
-- [ ] **M11.4.2** Menus & shortcuts
+- [x] **M11.4.2** Menus & shortcuts
   The Tauri menu bar on Linux is either a per-window menu or hidden in favour of the in-app menus;
   pick one and note it. Shortcut labels show Ctrl rather than ⌘ (palette Ctrl+K). In the console,
   Super is passed to the guest, and Ctrl+Alt releases the pointer under Wayland pointer lock in WebKitGTK.
+  NOTE: kept the native menu bar (GTK, per window): it implements the shortcuts, hiding it would
+  mean re-doing them in the webview. Off macOS: no Services/Hide/Show All/Zoom/Bring All to Front,
+  Full Screen is our own item on F11 (to the focused window), Toggle Sidebar is Ctrl+B (⌃⌘S has
+  no Ctrl-only twin). Super passthrough and Ctrl+Alt release under Wayland need a display: review.
 - [ ] **M11.4.3** Files & folders
   "Show in file manager" selects the bundle through `org.freedesktop.FileManager1.ShowItems`
   (`gdbus` argv) and falls back to `xdg-open` on the parent folder. ISO/disk pickers go through
@@ -1330,3 +1334,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.3.2 · real QEMU on Linux (Ubuntu QEMU 10.2.1, TCG): boot_alpine, m4_flow, shared_folders, qemu_accepts_args, supervisor_real, tpm_real pass; Ubuntu QEMU has VNC WebSocket, virtio-9p and qemu-vdagent; ARM `-cpu max` never leaves edk2 under TCG → TCG_ARM_CPU = neoverse-n1 (36 s to login); m4_flow fixed (kept the NAT card so the clone MAC check has one: broken since M10.1.1); docs/performance.md Linux section; KVM run pending the kvm group
 2026-12-26 · M11.3.3 · runtime on Linux: stats and run lock (sysinfo) tests pass; tpm_real passes with /usr/bin/swtpm on both arches (Secure Boot with Ubuntu's enrolled firmware); QEMU/swtpm bind relative paths; the serial terminal connected with the absolute socket path (fails past sun_path's 108 bytes with a long VM name, macOS too) → jellybean_qmp::connect_unix (short temp symlink) used by src-tauri terminal.rs; test
 2026-12-26 · M11.4.1 · window chrome: no change needed (macOS overlay title bar is cfg-gated; Linux gets system decorations + the tinted strip); on-screen check left for the review (no display here)
+2026-12-26 · M11.4.2 · menus & shortcuts off macOS: menu::entries(mac) drops mac-only standard items and stray separators, OffMac Full Screen (F11, sent to the focused window; main and console windows handle view.fullscreen), sidebar Ctrl+B; keyLabel() spells ⌘/⌥/⇧/⌃ as Ctrl/Alt/Shift in the shortcuts dialog, palette hints and console toolbar; tests (Rust layout per platform, keyLabel, dialog); Wayland pointer/Super checks left for the review

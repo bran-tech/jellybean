@@ -1,4 +1,5 @@
 // The ⌘K command palette: what it offers and how it matches what you type.
+import { keyLabel } from './platform'
 import type { DotState } from './components/ui/MStatusDot.vue'
 import { isStoppedState } from './vmState'
 
@@ -92,7 +93,7 @@ export function paletteCommands(vms: PaletteVm[], act: PaletteActions): PaletteC
     {
       id: 'new-vm',
       label: 'New VM…',
-      hint: '⌘N',
+      hint: keyLabel('⌘N'),
       group: 'App',
       keywords: 'create add machine',
       run: act.newVm,
@@ -114,7 +115,7 @@ export function paletteCommands(vms: PaletteVm[], act: PaletteActions): PaletteC
     {
       id: 'preferences',
       label: 'Preferences…',
-      hint: '⌘,',
+      hint: keyLabel('⌘,'),
       group: 'App',
       keywords: 'prefs settings options theme library qemu',
       run: act.preferences,
