@@ -651,6 +651,8 @@ export type HostInfo_Deserialize = {
 	vmnet: VmnetInfo,
 	/**  The `swtpm` binary (software TPM for Windows 11 guests), if found. */
 	swtpm?: string | null,
+	/**  Whether KVM can be used, on Linux; `None` elsewhere. */
+	kvm?: KvmStatus | null,
 };
 
 /**  The host as Jellybean sees it. */
@@ -679,6 +681,8 @@ export type HostInfo_Serialize = {
 	vmnet: VmnetInfo,
 	/**  The `swtpm` binary (software TPM for Windows 11 guests), if found. */
 	swtpm: string | null,
+	/**  Whether KVM can be used, on Linux; `None` elsewhere. */
+	kvm: KvmStatus | null,
 };
 
 /**  A host interface that can be bridged to. */
@@ -793,6 +797,22 @@ export type KeymapEntry_Serialize = {
 	shift: boolean,
 	altgr: boolean,
 };
+
+/**  Whether this user can run guests on KVM (Linux), and if not, why. */
+export type KvmStatus = 
+/**  `/dev/kvm` opens for reading and writing. */
+"ready" | 
+/**  `/dev/kvm` exists but this user may not open it (not in the `kvm` group). */
+"no_permission" | 
+/**  No `/dev/kvm`, although the CPU has virtualisation: the module is not loaded. */
+"not_loaded" | 
+/**
+ *  No `/dev/kvm` and the CPU shows no virtualisation (`vmx`/`svm`): it has none, or it
+ *  is turned off in the firmware settings.
+ */
+"no_cpu_support" | 
+/**  `/dev/kvm` exists but could not be opened for another reason. */
+"unusable";
 
 /**
  *  A window changed the library (saved settings, renamed, created, deleted…): the other

@@ -64,6 +64,7 @@ const found: HostInfo = {
   install_hint: null,
   vmnet: { shared: [], bridged: [] },
   swtpm: '/opt/homebrew/bin/swtpm',
+  kvm: null,
 }
 
 const missing: HostInfo = {

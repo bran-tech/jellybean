@@ -13,7 +13,7 @@ pub mod version;
 pub mod vmnet;
 pub mod vmnet_service;
 
-pub use accel::Accel;
+pub use accel::{Accel, KvmStatus};
 pub use binaries::{QemuBinaries, SearchPaths};
 pub use firmware::{FirmwareInfo, FirmwareRole};
 pub use info::{GuestSupport, HostInfo};

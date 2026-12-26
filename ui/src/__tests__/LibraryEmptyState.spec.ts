@@ -42,6 +42,7 @@ describe('setupItems', () => {
     install_hint: null,
     firmware: { share_dir: '/fw', files: [] },
     swtpm: '/bin/swtpm',
+    kvm: null,
   } as unknown as HostInfo_Serialize
 
   it('says what is ready', () => {

@@ -5,7 +5,7 @@ use std::time::Duration;
 use jellybean_core::config::VmConfig;
 use jellybean_core::host::HostInfo;
 use jellybean_core::library::Bundle;
-use jellybean_core::qemu::{build_args, pick_accel, AccelChoice, LaunchContext};
+use jellybean_core::qemu::{build_args, pick_accel_with_note, AccelChoice, LaunchContext};
 use jellybean_core::runner::{
     lock, ports::allocate as console_ports, LaunchSpec, MediaState, ShutdownOutcome, Supervisor,
     VmMediaEvent, VmSample, VmState, VmStateEvent, THUMB_FILE,
@@ -285,11 +285,12 @@ pub async fn qemu_command_preview(
 }
 
 fn preview(config: &VmConfig, dir: &std::path::Path, spec: &LaunchSpec) -> Result<CommandPreview> {
-    let accel = pick_accel(
+    let accel = pick_accel_with_note(
         config.arch,
         spec.host_arch,
         &spec.accelerators,
         config.system.accel_pref,
+        spec.hypervisor_note.as_deref(),
     )?;
     let preview_sockets =
         jellybean_core::host::vmnet::preview_sockets(&config.networks, &spec.vmnet);
@@ -320,11 +321,12 @@ fn preview(config: &VmConfig, dir: &std::path::Path, spec: &LaunchSpec) -> Resul
 fn accel_guess(host: &HostInfo, bundle: &Bundle) -> Option<AccelChoice> {
     let vm = &bundle.config;
     let guest = host.guests.iter().find(|g| g.arch == vm.arch)?;
-    pick_accel(
+    pick_accel_with_note(
         vm.arch,
         host.host_arch,
         &guest.accelerators,
         vm.system.accel_pref,
+        host.hypervisor_note(),
     )
     .ok()
 }
@@ -355,6 +357,7 @@ pub(crate) mod tests {
             vmnet: jellybean_core::host::VmnetInfo::default(),
             swtpm: None,
             keep_logs: 5,
+            hypervisor_note: None,
         };
         (bundle, spec)
     }

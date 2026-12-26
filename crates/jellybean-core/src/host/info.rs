@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use specta::Type;
 
-use super::accel::{detect_accelerators, is_native, Accel};
+use super::accel::{detect_accelerators, is_native, kvm_status, Accel, KvmStatus};
 use super::binaries::{QemuBinaries, SearchPaths};
 use super::firmware::{firmware_for, FirmwareInfo};
 use super::resources::{host_resources, HostResources};
@@ -55,9 +55,16 @@ pub struct HostInfo {
     pub vmnet: VmnetInfo,
     /// The `swtpm` binary (software TPM for Windows 11 guests), if found.
     pub swtpm: Option<PathBuf>,
+    /// Whether KVM can be used, on Linux; `None` elsewhere.
+    pub kvm: Option<KvmStatus>,
 }
 
 impl HostInfo {
+    /// Why the host's own hypervisor is unavailable, when Jellybean can tell (KVM).
+    pub fn hypervisor_note(&self) -> Option<&'static str> {
+        self.kvm.and_then(KvmStatus::note)
+    }
+
     /// Runs every detection step. Never fails: problems end up in `warnings`,
     /// `GuestSupport::error` and `install_hint`.
     pub fn detect(search: &SearchPaths, library_dir: &Path) -> HostInfo {
@@ -78,6 +85,7 @@ impl HostInfo {
         let version_supported = version.is_some_and(QemuVersion::is_supported);
 
         let firmware = firmware_for(&binaries, &search.firmware_descriptor_dirs);
+        let kvm = cfg!(target_os = "linux").then(kvm_status);
         let qemu_found = binaries.any_system();
 
         let mut warnings = Vec::new();
@@ -103,6 +111,9 @@ impl HostInfo {
             }
             if binaries.img.is_none() {
                 warnings.push("qemu-img not found: disks cannot be created.".to_string());
+            }
+            if let Some(note) = kvm.and_then(KvmStatus::note) {
+                warnings.push(note.to_string());
             }
             let missing = firmware.missing();
             if !missing.is_empty() {
@@ -136,6 +147,7 @@ impl HostInfo {
             install_hint,
             vmnet: vmnet::detect(),
             swtpm: search.find("swtpm"),
+            kvm,
         }
     }
 }
@@ -234,7 +246,14 @@ mod tests {
         assert!(info.version_supported);
         assert_eq!(info.version.unwrap().to_string(), "9.2.0");
         assert_eq!(info.install_hint, None);
-        assert!(info.warnings.is_empty(), "{:?}", info.warnings);
+        // The only warning a complete install may get is about this machine's KVM.
+        let kvm_note = info.hypervisor_note();
+        assert!(
+            info.warnings.iter().all(|w| Some(w.as_str()) == kvm_note),
+            "{:?}",
+            info.warnings
+        );
+        assert_eq!(info.kvm.is_some(), cfg!(target_os = "linux"));
         assert!(info
             .firmware
             .get(Arch::X86_64, FirmwareRole::Code)

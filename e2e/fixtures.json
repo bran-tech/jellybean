@@ -109,6 +109,7 @@
       "physical_cores": 10
     },
     "swtpm": "/opt/homebrew/bin/swtpm",
+    "kvm": null,
     "version": {
       "major": 11,
       "minor": 2,

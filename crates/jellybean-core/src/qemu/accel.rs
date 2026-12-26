@@ -38,6 +38,18 @@ pub fn pick_accel(
     available: &[Accel],
     pref: AccelPref,
 ) -> Result<AccelChoice> {
+    pick_accel_with_note(guest, host_arch, available, pref, None)
+}
+
+/// [`pick_accel`], with `no_hypervisor` as the reason when the guest has the host's
+/// architecture but no hypervisor is available (e.g. [`KvmStatus::note`](crate::host::KvmStatus::note)).
+pub fn pick_accel_with_note(
+    guest: Arch,
+    host_arch: Option<Arch>,
+    available: &[Accel],
+    pref: AccelPref,
+    no_hypervisor: Option<&str>,
+) -> Result<AccelChoice> {
     let hypervisor = available.iter().copied().find(|a| a.is_hypervisor());
     let guest_name = guest
         .qemu_system_binary()
@@ -65,6 +77,8 @@ pub fn pick_accel(
             native: true,
             reason: format!("Runs natively with {}.", accel.qemu_name()),
         });
+    } else if let Some(note) = no_hypervisor {
+        format!("The guest is emulated: {note}")
     } else {
         "No hypervisor (hvf, kvm or whpx) is available, so the guest is emulated.".to_owned()
     };
@@ -131,6 +145,18 @@ mod tests {
         assert_eq!(c.reason, "x86_64 guests are emulated on an aarch64 host.");
         let c = pick_accel(Aarch64, Some(Aarch64), &[Tcg, Hvf], AccelPref::Auto).unwrap();
         assert_eq!(c.reason, "Runs natively with hvf.");
+    }
+
+    #[test]
+    fn a_kvm_note_explains_emulation_of_the_host_arch_only() {
+        let note = Some("KVM is not loaded.");
+        let c = pick_accel_with_note(X86_64, Some(X86_64), &[Tcg], AccelPref::Auto, note).unwrap();
+        assert_eq!(c.reason, "The guest is emulated: KVM is not loaded.");
+        let e = pick_accel_with_note(X86_64, Some(X86_64), &[Tcg], AccelPref::Native, note);
+        assert!(matches!(e, Err(Error::InvalidConfig(m)) if m.ends_with("KVM is not loaded.")));
+        // Another architecture is emulated anyway; the note would mislead.
+        let c = pick_accel_with_note(Aarch64, Some(X86_64), &[Tcg], AccelPref::Auto, note).unwrap();
+        assert_eq!(c.reason, "aarch64 guests are emulated on an x86_64 host.");
     }
 
     #[test]

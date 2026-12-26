@@ -16,7 +16,9 @@ use super::media::{parse_query_block, MediaState, RemovableDevice};
 use super::{lock, logs, ports, ConsoleAccess, ConsolePorts, VmState};
 use crate::host::{vmnet, Accel, FirmwareInfo, HostInfo, VmnetInfo};
 use crate::library::Bundle;
-use crate::qemu::{build_args, image_format, pick_accel, AccelChoice, LaunchContext, QMP_SOCKET};
+use crate::qemu::{
+    build_args, image_format, pick_accel_with_note, AccelChoice, LaunchContext, QMP_SOCKET,
+};
 use crate::{Arch, Error, Result};
 
 /// What starting a VM needs to know about the host.
@@ -36,6 +38,9 @@ pub struct LaunchSpec {
     pub swtpm: Option<PathBuf>,
     /// QEMU logs to keep in the bundle, this start's included.
     pub keep_logs: usize,
+    /// Why the host's hypervisor can't be used, if that is known (e.g. KVM permissions):
+    /// the reason shown for emulating a guest of the host's architecture.
+    pub hypervisor_note: Option<String>,
 }
 
 impl LaunchSpec {
@@ -58,6 +63,7 @@ impl LaunchSpec {
             vmnet: vmnet::detect(),
             swtpm: host.swtpm.clone(),
             keep_logs: logs::KEEP_LOGS,
+            hypervisor_note: host.hypervisor_note().map(str::to_owned),
         })
     }
 }
@@ -231,11 +237,12 @@ impl Supervisor {
         if vms.get(&vm.id).is_some_and(|e| e.state.is_active()) {
             return Err(Error::Busy(format!("\"{}\" is already running.", vm.name)));
         }
-        let accel = pick_accel(
+        let accel = pick_accel_with_note(
             vm.arch,
             spec.host_arch,
             &spec.accelerators,
             vm.system.accel_pref,
+            spec.hypervisor_note.as_deref(),
         )?;
         ports::check_forwards(&vm.networks)?;
         let swtpm = match (vm.system.tpm, &spec.swtpm) {
@@ -970,6 +977,7 @@ pub(crate) mod tests {
             vmnet: VmnetInfo::default(),
             swtpm: None,
             keep_logs: logs::KEEP_LOGS,
+            hypervisor_note: None,
         }
     }
 

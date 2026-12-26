@@ -384,6 +384,7 @@ describe('settings panel', () => {
       resources: { cpu_count: 8, memory_mib: 16384 },
       vmnet: { shared: [], bridged: [] },
       swtpm: '/opt/homebrew/bin/swtpm',
+      kvm: null,
       firmware: { share_dir: '/q', files: [] },
     })
     await mountPanel()
