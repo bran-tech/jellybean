@@ -23,6 +23,12 @@ import {
   useNetworkStore,
 } from '../stores/network'
 
+const platform = vi.hoisted(() => ({ mac: true }))
+vi.mock('../platform', async (original) => ({
+  ...(await original<typeof import('../platform')>()),
+  isMac: () => platform.mac,
+}))
+
 enableAutoUnmount(afterEach)
 
 const wifi = { device: 'en0', name: 'Wi-Fi', ipv4: '10.1.1.120', bridgeable: true }
@@ -290,6 +296,20 @@ describe('setting networks up before a start', () => {
     expect(missingNetworks([card('vmnet_bridged', 'en1')], info)).toEqual([
       { key: 'en1', title: 'Bridged to en1' },
     ])
+  })
+
+  it('off macOS never asks: the start itself explains', async () => {
+    platform.mac = false
+    try {
+      mount(NetworkSetupDialog, { attachTo: document.body })
+      const go = useNetworkStore().ensureFor('Debian', [card('vmnet_shared')])
+      await flushPromises()
+      expect(q('[data-test="network-setup"]')).toBeNull()
+      expect(await go).toBe(true)
+      expect(m.vmnetSockets).not.toHaveBeenCalled()
+    } finally {
+      platform.mac = true
+    }
   })
 
   it('asks, sets them up with one password, then lets the start go on', async () => {

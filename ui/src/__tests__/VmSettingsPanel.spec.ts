@@ -39,6 +39,12 @@ import { randomMac, tagFor, useSettingsStore } from '../stores/settings'
 import { useToastsStore } from '../stores/toasts'
 import { useVmsStore } from '../stores/vms'
 
+const platform = vi.hoisted(() => ({ mac: true }))
+vi.mock('../platform', async (original) => ({
+  ...(await original<typeof import('../platform')>()),
+  isMac: () => platform.mac,
+}))
+
 function config(name = 'Alpine') {
   return {
     schema_version: 1,
@@ -126,6 +132,29 @@ describe('settings panel', () => {
   })
   afterEach(() => {
     document.body.innerHTML = ''
+    platform.mac = true
+  })
+
+  it('off macOS offers NAT only and explains a Bridged card from a Mac', async () => {
+    platform.mac = false
+    const c = config()
+    c.networks[0] = {
+      ...c.networks[0]!,
+      mode: 'vmnet_bridged',
+      ...({ bridge_interface: 'en0' } as object),
+    }
+    commands.listVms.mockResolvedValue([entry(c)])
+    await mountPanel()
+    await openTab('Network')
+    const modes = [...field('[data-test="set-net-mode"]').querySelectorAll('option')].map((o) =>
+      o.textContent!.trim(),
+    )
+    expect(modes).toEqual(['NAT', 'Bridged — macOS only'])
+    expect(q('[data-test="vmnet-unsupported-card"]').textContent).toContain(
+      'Switch this card to NAT',
+    )
+    expect(document.querySelector('[data-test="vmnet-enable"]')).toBeNull()
+    expect(document.querySelector('[data-test="set-bridge-interface"]')).toBeNull()
   })
 
   it('has no axe violations on any tab', async () => {

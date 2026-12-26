@@ -34,7 +34,7 @@
       />
     </div>
     <MSelect
-      v-if="net.mode === 'vmnet_shared'"
+      v-if="mac && net.mode === 'vmnet_shared'"
       :model-value="net.shared_network || 'default'"
       label="Shared network"
       :options="sharedNetworks"
@@ -44,7 +44,7 @@
       @update:model-value="setShared"
     />
     <MSelect
-      v-else-if="net.mode === 'vmnet_bridged' && interfaces.length"
+      v-else-if="mac && net.mode === 'vmnet_bridged' && interfaces.length"
       :model-value="net.bridge_interface ?? ''"
       label="Bridge to"
       :options="interfaces"
@@ -54,7 +54,7 @@
       @update:model-value="setInterface"
     />
     <MTextInput
-      v-else-if="net.mode === 'vmnet_bridged'"
+      v-else-if="mac && net.mode === 'vmnet_bridged'"
       :model-value="net.bridge_interface ?? ''"
       label="Bridge to interface"
       placeholder="en0"
@@ -64,8 +64,11 @@
       data-test="set-bridge-interface"
       @update:model-value="setInterface"
     />
+    <p v-if="!mac && vmnet" class="network__issue" role="alert" data-test="vmnet-unsupported-card">
+      {{ unsupported }} Switch this card to NAT to start the VM here.
+    </p>
     <section
-      v-if="vmnet"
+      v-else-if="vmnet"
       class="tab__readonly network__vmnet"
       :class="{ 'network__vmnet--missing': !vmnet.ready }"
       data-test="vmnet-status"
@@ -201,11 +204,13 @@ import {
   interfaceOptions,
   networkHint,
   networkOptions,
+  VMNET_UNSUPPORTED,
   sharedOptions,
   vmnetStatus,
   type VmnetStatus,
 } from '../network'
 import { nicOptions, type Option } from '../options'
+import { isMac } from '../../../platform'
 
 /** One network card of the draft: mode, model, MAC, and port forwards or the vmnet status. */
 export default defineComponent({
@@ -226,6 +231,9 @@ export default defineComponent({
   },
   data() {
     return {
+      /** Shared and Bridged (vmnet) exist on macOS only. */
+      mac: isMac(),
+      unsupported: VMNET_UNSUPPORTED,
       protocols: [
         { value: 'tcp', label: 'TCP' },
         { value: 'udp', label: 'UDP' },
@@ -249,10 +257,10 @@ export default defineComponent({
       return this.net ? cardLabel(this.net) : ''
     },
     networkOptions(): Option[] {
-      return networkOptions()
+      return networkOptions(this.mac, this.net?.mode)
     },
     modeHint(): string {
-      return this.net ? networkHint(this.net.mode) : ''
+      return this.net ? networkHint(this.net.mode, this.mac) : ''
     },
     vmnet(): VmnetStatus | null {
       return this.net ? vmnetStatus(this.net, this.hostInfo?.vmnet ?? null) : null

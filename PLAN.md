@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M11** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M11.4.4 |
+| Last completed subtask | M11.5.1 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -1009,7 +1009,7 @@ SSH into the x86 VM through a NAT port forward, mount a shared folder, and take 
   and architecture doc list the Linux paths. Test in `paths.rs`.
 
 ### M11.5 Networking (NAT only)
-- [ ] **M11.5.1** NAT & port forwards
+- [x] **M11.5.1** NAT & port forwards
   User-mode NAT and runtime port forwards work on Linux. Shared/Bridged cards and Preferences →
   Network say "Not available on Linux yet" rather than showing vmnet/Homebrew controls. `vmnet_*`
   commands return a typed "unsupported" error. Vitest + e2e.
@@ -1340,3 +1340,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M11.4.2 · menus & shortcuts off macOS: menu::entries(mac) drops mac-only standard items and stray separators, OffMac Full Screen (F11, sent to the focused window; main and console windows handle view.fullscreen), sidebar Ctrl+B; keyLabel() spells ⌘/⌥/⇧/⌃ as Ctrl/Alt/Shift in the shortcuts dialog, palette hints and console toolbar; tests (Rust layout per platform, keyLabel, dialog); Wayland pointer/Super checks left for the review
 2026-12-26 · M11.4.3 · reveal on Linux: gdbus FileManager1.ShowItems([file URI]) (percent-encoded, 5 s timeout, off the async runtime) → falls back to xdg-open on the parent; "Show in File Manager" / error text off macOS (fileManagerName), ⌫ label via keyLabel; tests
 2026-12-26 · M11.4.4 · XDG paths: library ~/.local/share/Jellybean/VMs (unchanged code: directories' data dir), preferences now from the config dir → ~/.config/Jellybean/preferences.toml on Linux (same folder as before on macOS, where config dir = data dir); test; manual + architecture list the Linux paths
+2026-12-26 · M11.5.1 · NAT only off macOS: card editor offers NAT (a vmnet mode from a Mac stays, "— macOS only", with a "switch to NAT" note and no setup buttons), hints say "this computer", the start flow skips the vmnet setup dialog, the start error names the problem, vmnet_apply/uninstall/install_binary refuse with InvalidConfig; Preferences → Network text; NAT + runtime port forwards already covered by supervisor_real on Linux; vitest (isMac mocked per suite)

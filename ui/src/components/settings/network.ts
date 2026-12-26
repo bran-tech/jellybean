@@ -9,6 +9,11 @@ import type {
 import { DEFAULT_SHARED } from '../../sharedNetworks'
 import { sharedKey, sharedTitle } from '../../stores/network'
 import type { Option } from './options'
+import { isMac } from '../../platform'
+
+/** Why Shared and Bridged cards can't run off macOS (planned for Linux in M12). */
+export const VMNET_UNSUPPORTED =
+  'Shared and Bridged networks are not available on Linux yet. NAT with port forwards works.'
 
 /** The most network cards a VM can have (`MAX_NETWORKS` in jellybean-core). */
 export const MAX_NETWORKS = 8
@@ -39,17 +44,24 @@ export function isVmnet(mode: NetworkMode): boolean {
   return mode === 'vmnet_shared' || mode === 'vmnet_bridged'
 }
 
-/** The modes to offer, in menu order. */
-export function networkOptions(): Option[] {
-  const modes: NetworkMode[] = ['user', 'vmnet_shared', 'vmnet_bridged']
-  return modes.map((value) => ({ value, label: NETWORK_LABELS[value] }))
+/**
+ * The modes to offer, in menu order. Off macOS only NAT, plus the card's `current` mode when
+ * it is a vmnet one (a VM made on a Mac), marked as such.
+ */
+export function networkOptions(mac: boolean = isMac(), current?: NetworkMode): Option[] {
+  const modes: NetworkMode[] = mac ? ['user', 'vmnet_shared', 'vmnet_bridged'] : ['user']
+  const out = modes.map((value) => ({ value, label: NETWORK_LABELS[value] }))
+  if (current && !modes.includes(current))
+    out.push({ value: current, label: `${NETWORK_LABELS[current]} — macOS only` })
+  return out
 }
 
 /** What the guest gets in each mode (the hint under the select). */
-export function networkHint(mode: NetworkMode): string {
+export function networkHint(mode: NetworkMode, mac: boolean = isMac()): string {
+  if (!mac && isVmnet(mode)) return VMNET_UNSUPPORTED
   switch (mode) {
     case 'user':
-      return 'The guest reaches the internet through your Mac. Use port forwards to reach it.'
+      return `The guest reaches the internet through ${mac ? 'your Mac' : 'this computer'}. Use port forwards to reach it.`
     case 'vmnet_shared':
       return 'The guest gets its own address on a private network your Mac can reach (set up in Preferences → Network).'
     case 'vmnet_bridged':

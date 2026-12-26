@@ -48,7 +48,8 @@
 
     <p v-if="loading && !status" class="tab__hint">Checking…</p>
     <p v-else-if="status && !status.supported" class="tab__hint" data-test="vmnet-unsupported">
-      Shared and Bridged networks need macOS (vmnet).
+      Shared and Bridged networks are not available on Linux yet. NAT with port forwards works
+      (Settings → Network of each VM).
     </p>
 
     <template v-else-if="status">

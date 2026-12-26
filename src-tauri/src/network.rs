@@ -52,18 +52,32 @@ pub async fn vmnet_sockets() -> Result<jellybean_core::host::VmnetInfo> {
 /// socket_vmnet is copied fresh from Homebrew each time, so an upgrade there is picked up.
 #[tauri::command]
 pub async fn vmnet_apply(desired: VmnetDesired) -> Result<VmnetApplyResult> {
+    macos_only()?;
     blocking(move || apply_using(Path::new(OSASCRIPT), &desired, START_WAIT)).await
+}
+
+/// Shared and Bridged networks (socket_vmnet) exist on macOS only.
+fn macos_only() -> Result<()> {
+    if cfg!(target_os = "macos") {
+        Ok(())
+    } else {
+        Err(Error::InvalidConfig(
+            "Shared and Bridged networks are not available on Linux yet.".into(),
+        ))
+    }
 }
 
 /// Removes every network, the daemons and the root copy of socket_vmnet.
 #[tauri::command]
 pub async fn vmnet_uninstall() -> Result<VmnetApplyResult> {
+    macos_only()?;
     blocking(|| apply_using(Path::new(OSASCRIPT), &VmnetDesired::default(), START_WAIT)).await
 }
 
 /// `brew install socket_vmnet` (no root needed). Takes a while on a slow connection.
 #[tauri::command]
 pub async fn vmnet_install_binary() -> Result<VmnetServiceStatus> {
+    macos_only()?;
     blocking(|| {
         let brew = vmnet_service::status().brew.ok_or_else(|| {
             Error::NotFound(

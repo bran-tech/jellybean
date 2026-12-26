@@ -492,7 +492,13 @@ fn nic(a: &mut Args, net: &NetworkConfig, id: &str, socket: Option<&Path>) -> Re
         }
         NetworkMode::VmnetShared | NetworkMode::VmnetBridged => {
             let socket = socket.ok_or_else(|| {
-                Error::InvalidConfig("The socket_vmnet socket was not found.".into())
+                Error::InvalidConfig(if cfg!(target_os = "macos") {
+                    "The socket_vmnet socket was not found.".into()
+                } else {
+                    "Shared and Bridged networks are not available on Linux yet. Switch the \
+                     card to NAT in Settings → Network."
+                        .into()
+                })
             })?;
             format!(
                 "stream,id={id},server=off,addr.type=unix,addr.path={}",

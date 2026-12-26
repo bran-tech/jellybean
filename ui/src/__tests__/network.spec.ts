@@ -5,6 +5,7 @@ import {
   defaultNicModel,
   interfaceOptions,
   networkOptions,
+  networkHint,
   vmnetStatus,
 } from '../components/settings/network'
 
@@ -17,8 +18,22 @@ const net = (over: Partial<NetworkConfig_Serialize>): NetworkConfig_Serialize =>
 })
 
 describe('network options', () => {
-  it('always offers every mode, vmnet included', () => {
-    expect(networkOptions().map((x) => x.value)).toEqual(['user', 'vmnet_shared', 'vmnet_bridged'])
+  it('offers every mode on macOS, vmnet included', () => {
+    expect(networkOptions(true).map((x) => x.value)).toEqual([
+      'user',
+      'vmnet_shared',
+      'vmnet_bridged',
+    ])
+  })
+
+  it('offers only NAT elsewhere, keeping a vmnet mode a card already has', () => {
+    expect(networkOptions(false).map((x) => x.value)).toEqual(['user'])
+    expect(networkOptions(false, 'vmnet_bridged')).toEqual([
+      { value: 'user', label: 'NAT' },
+      { value: 'vmnet_bridged', label: 'Bridged — macOS only' },
+    ])
+    expect(networkHint('vmnet_shared', false)).toContain('not available on Linux yet')
+    expect(networkHint('user', false)).toContain('through this computer')
   })
 
   it('labels a card in one line', () => {

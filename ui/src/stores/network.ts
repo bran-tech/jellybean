@@ -11,6 +11,7 @@ import {
 } from '../bindings'
 import { DEFAULT_SHARED, nextShared, sameShared, subnetText } from '../sharedNetworks'
 import { useVmsStore } from './vms'
+import { isMac } from '../platform'
 
 /** A network a VM's card needs: `shared:<name>` or a bridged interface (`en0`). */
 export interface NetworkNeed {
@@ -247,7 +248,8 @@ export const useNetworkStore = defineStore('network', {
      * whether to set it up now. Resolves to true when the VM can start.
      */
     async ensureFor(vmName: string, nets: NetworkConfig_Serialize[]): Promise<boolean> {
-      if (!nets.some((n) => needOf(n))) return true
+      // Off macOS there is nothing to set up: the start explains why such a card can't run.
+      if (!isMac() || !nets.some((n) => needOf(n))) return true
       let missing: NetworkNeed[]
       try {
         missing = missingNetworks(nets, await call(commands.vmnetSockets))
