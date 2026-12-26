@@ -83,13 +83,17 @@ anything else is a failure that carries the script's stderr.
 | Shared network unit | `/etc/systemd/system/jellybean-net-shared-<name>.service`. `ExecStartPre`: `ip link add jb-<name> type bridge`, address, up, `nft -f` its table. `ExecStart`: `dnsmasq --keep-in-foreground --conf-file=…`. `ExecStopPost`: `nft delete table`, `ip link del`. `WantedBy=multi-user.target`, `Restart=on-failure` |
 | dnsmasq config | `/etc/jellybean/net/shared-<name>.conf`: `interface=jb-<name>`, `bind-interfaces`, `dhcp-range=<gw+1>,<dhcp_end>,<mask>`, leases in `/var/lib/jellybean/net/` |
 | NAT | nft table `ip jellybean_<name>`: masquerade `<subnet>` not going out through `jb-<name>`; forward accept to and from `jb-<name>` |
-| Forwarding | `/etc/sysctl.d/60-jellybean.conf`: `net.ipv4.ip_forward = 1` (libvirt and Docker set the same). Removed by **Remove all** |
-| Bridged, NetworkManager | connections `jellybean-br-<if>` (type bridge, DHCP) and `jellybean-port-<if>` (port of it), with the original Ethernet connection's autoconnect turned off. Uninstall deletes both and brings the original back up |
-| Bridged, systemd-networkd | `/etc/systemd/network/05-jellybean-br-<if>.netdev`, `05-jellybean-port-<if>.network` (`Bridge=`), `05-jellybean-br-<if>.network` (DHCP). They sort before netplan's `10-netplan-*` and win; `networkctl reload` |
+| Forwarding | the unit's `ExecStartPre=sysctl -w net.ipv4.ip_forward=1` (libvirt and Docker set the same). Not turned off again at removal: other software may rely on it |
+| Bridged, NetworkManager | connections `jellybean-br-<if>` (type bridge, DHCP, the port's MAC) and `jellybean-port-<if>` (port of it), both with `autoconnect-priority 100` so they win over the port's own connection at boot. The original connection isn't changed. Uninstall deletes both and runs `nmcli device connect <if>` |
+| Bridged, systemd-networkd | `/etc/systemd/network/05-jellybean-br-<if>.netdev` (with the port's MAC, so the DHCP lease stays), `05-jellybean-port-<if>.network` (`Bridge=`), `05-jellybean-br-<if>.network` (DHCP). They sort before netplan's `10-netplan-*` and win; `networkctl reload` + `reconfigure`. A static address on the port isn't carried over: the bridge uses DHCP |
+| Bridged marker | `/etc/systemd/system/jellybean-net-bridged-<if>.service`, a oneshot unit holding the port, the stack and Docker's rules. Status and removal find bridged networks by it. While it exists, an apply leaves the port alone, so applying again doesn't drop the connection |
 | Helper permission | `dpkg-statoverride` (Debian) or chown/chmod (others); `/etc/qemu/jellybean.conf` |
 
 Bridge names: Linux interface names are at most 15 bytes, so `jb-` + a shared name of up to 12
-characters (names over 12 are refused on Linux), and `jbbr-` + an interface name of up to 10.
+characters (names over 12 are refused on Linux), and `jbbr-` + the last 10 characters of the port's name
+(`enx0050b6aabbcc` → `jbbr-50b6aabbcc`; two ports that end up with one bridge name are refused).
+Every unit starts with a `# jellybean-shared name=… gateway=… mask=… dhcp_end=…` or
+`# jellybean-bridged port=… stack=…` line, so status and removal need no other state file.
 
 Status needs no root: units come from `/etc/systemd/system/jellybean-net-*.service` (the network's
 settings are read back from its dnsmasq config), `systemctl is-active`, `ip -j link`/`ip -j addr`
@@ -101,8 +105,9 @@ An `accept` in our own nftables table doesn't override a `drop` in another table
 these firewalls and adds narrow rules for each, which **Remove all** takes away again:
 
 - **Docker** (FORWARD policy DROP, and `br_netfilter` sends bridged frames through iptables):
-  `iptables -I DOCKER-USER -i <bridge> -j ACCEPT` and `-o <bridge> … RELATED,ESTABLISHED -j ACCEPT`,
-  put back by the unit's `ExecStartPre` because Docker rebuilds its chains when it restarts.
+  `iptables -I DOCKER-USER -i <bridge> -j ACCEPT` and `-o <bridge> -j ACCEPT` (the shared
+  network's own nft table still drops what the LAN starts), put back by the unit's `ExecStartPre`
+  because Docker rebuilds its chains when it restarts.
 - **firewalld**: put the bridges in the `trusted` zone (`firewall-cmd --permanent --zone=trusted --add-interface=…`).
 - **ufw**: `ufw route allow in on <bridge>` and `out on <bridge>`.
 

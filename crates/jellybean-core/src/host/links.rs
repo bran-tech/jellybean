@@ -38,6 +38,8 @@ pub struct Link {
     pub master: Option<String>,
     /// Its first global IPv4 address.
     pub ipv4: Option<String>,
+    /// Its MAC address (a Jellybean bridge takes its port's, so the host's DHCP lease stays).
+    pub mac: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +51,8 @@ struct RawLink {
     link_type: String,
     #[serde(default)]
     master: Option<String>,
+    #[serde(default)]
+    address: Option<String>,
     #[serde(default)]
     parentbus: Option<String>,
     #[serde(default)]
@@ -117,11 +121,23 @@ pub fn parse_links(
                 ipv4: ipv4_of(&l.ifname),
                 up: l.operstate == "UP",
                 master: l.master,
+                mac: l.address.filter(|a| valid_mac(a)),
                 kind,
                 name: l.ifname,
             }
         })
         .collect())
+}
+
+/// `aa:bb:cc:dd:ee:ff` (lowercase hex, as `ip` prints it).
+pub fn valid_mac(mac: &str) -> bool {
+    mac.len() == 17
+        && mac.split(':').count() == 6
+        && mac.split(':').all(|p| {
+            p.len() == 2
+                && p.bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        })
 }
 
 /// A name the root script may use for a port: what Linux allows, minus anything a shell or
@@ -266,6 +282,8 @@ mod tests {
         assert_eq!(l[1].master.as_deref(), Some("jbbr-enp3s0"));
         assert_eq!(l[2].ipv4.as_deref(), Some("192.168.1.40"));
         assert_eq!(l[0].ipv4, None, "host-scope addresses are skipped");
+        assert_eq!(l[1].mac.as_deref(), Some("bc:24:11:74:a5:db"));
+        assert_eq!(l[5].mac, None, "wg0 has none");
     }
 
     #[test]

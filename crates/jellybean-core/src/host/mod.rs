@@ -8,6 +8,7 @@ pub mod interfaces;
 pub mod keymap;
 mod keysym_names;
 pub mod links;
+pub mod linux_net;
 pub mod os;
 pub mod resources;
 pub(crate) mod run;

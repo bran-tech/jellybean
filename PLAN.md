@@ -15,7 +15,7 @@ Its design takes ideas from UTM but has a look and workflow of its own (see §De
 |---|---|
 | Current milestone | **M12** |
 | Milestone state | `IN_PROGRESS` <!-- IN_PROGRESS | AWAITING_REVIEW --> |
-| Last completed subtask | M12.2.1 |
+| Last completed subtask | M12.2.2 |
 | Last updated | 2026-12-26 |
 
 ### Milestone overview
@@ -1079,7 +1079,7 @@ bridged one gets a LAN address another device can ping. After a host reboot the 
 
 ### M12.2 Implementation (subtasks follow from the decision)
 - [x] **M12.2.1** Host interfaces: `ip -j link` / `ip -j addr`, Wi‑Fi vs Ethernet, up/down; recorded-output tests.
-- [ ] **M12.2.2** Service plan (pure): systemd units, dnsmasq/nftables config, bridge.conf lines; argv only; tests.
+- [x] **M12.2.2** Service plan (pure): systemd units, dnsmasq/nftables config, bridge.conf lines; argv only; tests.
 - [ ] **M12.2.3** Status, apply (one pkexec prompt), uninstall; typed errors for a cancelled prompt.
 - [ ] **M12.2.4** QEMU arguments for Shared/Bridged cards on Linux; golden tests and a real-QEMU test.
 - [ ] **M12.2.5** Preferences → Network and "No dead ends" (M10.3.6–7) on Linux.
@@ -1377,3 +1377,4 @@ Milestone completions get a line: `YYYY-MM-DD · M<n> COMPLETE · awaiting revie
 2026-12-26 · M12 START · user said "continue with m12" in chat after the M11 review (M11 review box left for the user to tick)
 2026-12-26 · M12.1.1 · docs/decisions/linux-networking.md; user chose S1 (own jb-<name> bridges, dnsmasq, nft NAT, systemd unit each) + B1 (jbbr-<if> host bridge via NetworkManager or networkd, Ethernet only) + qemu-bridge-helper (dpkg-statoverride root:kvm 4750) + pkexec sh; testing: nothing real on this machine
 2026-12-26 · M12.2.1 · host::links: `ip -j -d link` + `ip -j addr` → Link (Ethernet = ether with a parent bus, Wi‑Fi via /sys wireless/phy80211, bridges, other), bridge_candidates (wired with carrier or already a jbbr- port, address from the bridge; Wi‑Fi listed with a note; ports of other bridges left out), valid_port_name; HostInterface.note (UI labels use it); interfaces::detect uses it on Linux; recorded-output tests. scripts/check.sh fully green incl. Playwright
+2026-12-26 · M12.2.2 · host::linux_net (pure): shared unit (bridge jb-<name>, nft NAT table, ip_forward, dnsmasq in the foreground, Docker DOCKER-USER rules), dnsmasq conf, nft ruleset, bridged marker unit, networkd files and nmcli argv (port MAC kept), bridge.conf include + jellybean.conf, helper setuid via dpkg-statoverride root:kvm 4750; apply/uninstall script (removes unwanted units by their header, leaves an already bridged port alone); checks (names ≤12, wired ports only, bridge-name clashes, a stack for Bridged); goldens, `sh -n`, header read-back; units pass systemd-analyze verify (except dnsmasq not installed here); nft -c needs root (not run)
